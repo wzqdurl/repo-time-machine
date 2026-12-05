@@ -1,0 +1,315 @@
+"""CLI: repo-time-machine <path-or-github-url> [--html] [--md] [--as-of] [--offline]
+
+v3: report + --fix, plus --future-test (prove the fix works),
+--pr (a ready-to-open PR bundle), --blast-radius and --security.
+"""
+from __future__ import annotations
+
+import argparse
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from datetime import date
+from pathlib import Path
+
+from .detect import detect
+from .report import (display_name, migration_groups, render_html,
+                     render_markdown, risk_for, sort_for_migration,
+                     summary_counts)
+
+__version__ = "0.3.0"
+
+
+def parse_as_of(text):
+    try:
+        year, month, day = (int(part) for part in text.split("-"))
+        return date(year, month, day)
+    except (ValueError, TypeError):
+        raise argparse.ArgumentTypeError(f"not a YYYY-MM-DD date: {text!r}")
+
+
+def is_github_url(target):
+    return bool(re.match(r"^(https?://github\.com/|git@github\.com:)", target)) or (
+        re.match(r"^[\w.\-]+/[\w.\-]+$", target) is not None and "/" in target
+        and not Path(target).exists()
+    )
+
+
+def normalise_github_url(target):
+    if target.startswith("git@github.com:"):
+        return "https://github.com/" + target[len("git@github.com:"):]
+    if re.match(r"^[\w.\-]+/[\w.\-]+$", target):
+        return f"https://github.com/{target}.git"
+    if target.endswith(".git"):
+        return target
+    return target + ".git"
+
+
+def resolve_target(target):
+    """Return (local_path, label, temp_dir_or_None).
+
+    Local paths are used as-is. GitHub URLs / owner/repo are cloned
+    shallowly into a temporary directory.
+    """
+    path = Path(target)
+    if path.exists():
+        return path.resolve(), str(path), None
+    if is_github_url(target):
+        url = normalise_github_url(target)
+        if shutil.which("git") is None:
+            raise SystemExit("git is required to clone a GitHub URL, and git was not found on PATH.")
+        tmp = tempfile.mkdtemp(prefix="repo-time-machine-")
+        result = subprocess.run(
+            ["git", "clone", "--depth", "1", url, tmp + "/repo"],
+            capture_output=True, text=True, timeout=120,
+        )
+        if result.returncode != 0:
+            shutil.rmtree(tmp, ignore_errors=True)
+            raise SystemExit(f"Could not clone {url}: {result.stderr.strip().splitlines()[-1] if result.stderr.strip() else 'git clone failed'}")
+        return Path(tmp) / "repo", target, tmp
+    raise SystemExit(f"Target not found: {target} (not a local path or a GitHub URL)")
+
+
+def build_parser():
+    parser = argparse.ArgumentParser(
+        prog="repo-time-machine",
+        description="Point at a repo and see what breaks in the next 1-2 years: "
+                    "runtimes, base images and GitHub Actions reaching end of life. "
+                    "v3 also proves the fix works (--future-test) and builds a "
+                    "ready-to-open PR bundle (--pr).",
+    )
+    parser.add_argument("target", help="local repo path, GitHub URL, or owner/repo")
+    parser.add_argument("--html", metavar="FILE", help="write a single-file HTML report")
+    parser.add_argument("--md", metavar="FILE", help="write a Markdown report")
+    parser.add_argument("--as-of", type=parse_as_of, default=date.today(),
+                        help="reference date YYYY-MM-DD (default: today)")
+    parser.add_argument("--offline", action="store_true",
+                        help="do not try a live endoflife.date fetch; use the embedded table only")
+    parser.add_argument("--fix", action="store_true",
+                        help="actually apply the upgrades (writes files, then re-scans). "
+                             "Local paths only; refuses GitHub URLs.")
+    parser.add_argument("--dry-run", action="store_true",
+                        help="preview only: print the exact unified diff --fix would apply, "
+                             "and write nothing. Safe default for trying out --fix.")
+    parser.add_argument("--future-test", action="store_true",
+                        help="prove the future works: compile-check all .py/.js files and run "
+                             "the repo's own test suite if one exists (never installs anything, "
+                             "never runs entrypoints). With --fix, runs before AND after the fix. "
+                             "Local paths only.")
+    parser.add_argument("--future-test-log", metavar="FILE",
+                        help="write the future-test log to this file")
+    parser.add_argument("--pr", metavar="DIR",
+                        help="write a ready-to-open PR bundle (PR.md + changes.patch) to DIR. "
+                             "Nothing is pushed; open the PR yourself. Local paths only.")
+    parser.add_argument("--blast-radius", action="store_true",
+                        help="show where each expired item bites: exact files and lines that "
+                             "reference it, and how many files depend on it.")
+    parser.add_argument("--security", action="store_true",
+                        help="flag what the expired items actually risk (no security patches "
+                             "after EOL; pull_request_target + old checkout), citing SOURCES.md.")
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    return parser
+
+
+def _print_future_summary(title, result):
+    compiled = result["compile"]
+    print(f"{title}: Python {compiled['py']['passed']}/{compiled['py']['checked']} files compiled OK; "
+          f"JavaScript {compiled['js']['passed']}/{compiled['js']['checked']} syntax-checked OK"
+          + ("" if compiled["js"]["node_available"] else " (node not installed)"))
+    for failure in compiled["py"]["failed"] + compiled["js"]["failed"]:
+        print(f"  FAIL {failure['file']}: {failure['error']}")
+    if not result["suites"]:
+        print(f"{title}: test suite: none found in this repo")
+    for suite in result["suites"]:
+        if not suite["ran"]:
+            print(f"{title}: test suite ({suite['kind']}): NOT RUN - {suite['reason']}")
+        else:
+            verdict = "PASSED" if suite["passed"] else "FAILED"
+            print(f"{title}: test suite ({suite['kind']}): {verdict} (exit {suite['returncode']})")
+
+
+def main(argv=None):
+    args = build_parser().parse_args(argv)
+    as_of = args.as_of
+    want_fix = bool(args.fix)
+    dry_run = bool(args.dry_run)
+    want_future = bool(args.future_test)
+    want_pr = args.pr is not None
+    if (want_fix or dry_run or want_future or want_pr) and not Path(args.target).exists():
+        raise SystemExit(
+            "--fix, --dry-run, --future-test and --pr only work on a local repo path "
+            "(clone the repo first). They never fix a remote clone "
+            "created by this tool, and never push anything."
+        )
+
+    # Live fetch is best-effort and currently only refreshes the
+    # embedded table in memory for the run; the embedded table is
+    # always the fallback. (Offline mode skips it entirely.)
+    if not args.offline:
+        try:
+            from .eol import refresh_from_live
+            live = refresh_from_live()
+            import repo_time_machine.eol as eol_module
+            for product, table in live.items():
+                embedded = eol_module.TABLES[product]
+                for cycle, (eol_date, note, _known) in table.items():
+                    if eol_date is not None:
+                        embedded[cycle] = (eol_date.isoformat(), note)
+        except Exception:
+            pass  # offline or fetch failed: embedded table stands
+
+    local_path, label, tmpdir = resolve_target(args.target)
+    try:
+        findings, skipped = detect(local_path)
+
+        counts = summary_counts(findings, as_of)
+        ordered = sort_for_migration(findings, as_of)
+
+        # Console summary.
+        print(f"repo-time-machine {__version__} - {label} (as of {as_of.isoformat()})")
+        print(f"{counts['total']} items: {counts['expired']} expired, {counts['red']} high, "
+              f"{counts['yellow']} soon, {counts['green']} ok, {counts['unknown']} unknown EOL")
+        print()
+        print("Migration order - fix what breaks first:")
+        groups = migration_groups(findings, as_of)
+        if not groups:
+            print("  (no dated items found)")
+        for i, group in enumerate(groups, 1):
+            finding = group["finding"]
+            days = (finding.eol - as_of).days
+            when = f"{-days} days ago" if days < 0 else f"in {days} days"
+            sources = ", ".join(group["sources"])
+            print(f"  {i}. {display_name(finding)} - EOL {finding.eol} ({when}) [{risk_for(finding, as_of)}] - {sources}")
+        unknown = [f for f in findings if not f.eol_known or f.eol is None]
+        if unknown:
+            print()
+            print(f"{len(unknown)} items have no known EOL date (not guessed) - see the full report.")
+        if skipped:
+            print()
+            for item in skipped:
+                print(f"  not checked: {item}")
+
+        # Blast radius + security, on the current (before-fix) state.
+        # Computed before any fix runs, because --fix rewrites the
+        # very pins these sections measure. --pr always includes them.
+        blast_groups = []
+        security_flags = []
+        need_blast = bool(args.blast_radius) or want_pr
+        need_security = bool(args.security) or want_pr
+        if need_blast:
+            from .blast import blast_radius, render_blast_radius
+            blast_groups = blast_radius(local_path, findings)
+        if need_security:
+            from .security import render_security, security_flags as _flags
+            security_flags = _flags(local_path, findings, as_of)
+        if args.blast_radius:
+            print()
+            print(render_blast_radius(blast_groups))
+        if args.security:
+            print()
+            print(render_security(security_flags))
+
+        # --future-test, before the fix (so before/after can be compared).
+        future_before = None
+        future_after = None
+        if want_future:
+            from .future import future_test
+            print()
+            print("Future-test (before fix):")
+            future_before = future_test(local_path)
+            _print_future_summary("  Before", future_before)
+
+        # --fix / --dry-run: plan the edits from the scan above.
+        edits = []
+        diff = ""
+        applied = False
+        after_findings, after_counts = findings, counts
+        if want_fix or dry_run:
+            from .fix import apply_edits, plan_fixes, render_diff
+            edits = plan_fixes(local_path, findings, as_of)
+            if not edits:
+                print()
+                print("Nothing fixable: no expired or soon-to-expire item has an "
+                      "unambiguous upgrade target. Unknown items were left untouched.")
+            else:
+                diff = render_diff(edits)
+                print()
+                print(f"Planned fixes ({len(edits)} file(s)): " +
+                      "; ".join(f"{edit.rel}: " + ", ".join(edit.descriptions) for edit in edits))
+                print(diff, end="" if diff.endswith("\n") else "\n")
+            if dry_run:
+                print("Dry run - nothing was written. Run without --dry-run to apply it.")
+            elif edits:
+                changed = apply_edits(local_path, edits)
+                applied = True
+                print(f"Applied {changed} file(s).")
+                after_findings, _after_skipped = detect(local_path)
+                after_counts = summary_counts(after_findings, as_of)
+                print()
+                print(f"Before: {counts['expired']} expired, {counts['red']} high, "
+                      f"{counts['yellow']} soon, {counts['green']} ok, {counts['unknown']} unknown")
+                print(f"After:  {after_counts['expired']} expired, {after_counts['red']} high, "
+                      f"{after_counts['yellow']} soon, {after_counts['green']} ok, {after_counts['unknown']} unknown")
+                print(f"Expired: {counts['expired']} -> {after_counts['expired']}")
+                if want_future:
+                    from .future import future_test
+                    print()
+                    print("Future-test (after fix):")
+                    future_after = future_test(local_path)
+                    _print_future_summary("  After", future_after)
+                    from .future import compare_future
+                    print()
+                    for line in compare_future(future_before, future_after):
+                        print(f"  {line}")
+
+        # Future-test log (single check when no fix was applied).
+        if want_future and args.future_test_log:
+            from .future import render_future_log
+            log_path = Path(args.future_test_log)
+            log_path.parent.mkdir(parents=True, exist_ok=True)
+            log_path.write_text(
+                render_future_log(label, future_before, future_after, as_of),
+                encoding="utf-8")
+            print(f"\nFuture-test log: {args.future_test_log}")
+
+        # Markdown / HTML reports: after-fix when --fix applied, else before.
+        report_findings, report_counts = (after_findings, after_counts) if applied else (findings, counts)
+        if args.md:
+            Path(args.md).write_text(
+                render_markdown(label, report_findings, skipped, as_of, report_counts),
+                encoding="utf-8")
+            print(f"\nMarkdown report ({'after fix' if applied else 'before fix' if dry_run else 'report'}): {args.md}")
+        if args.html:
+            Path(args.html).write_text(
+                render_html(label, report_findings, skipped, as_of, report_counts),
+                encoding="utf-8")
+            print(f"HTML report ({'after fix' if applied else 'before fix' if dry_run else 'report'}): {args.html}")
+
+        # --pr bundle: from the applied diff, or the planned diff.
+        # Blast radius / security were measured before the fix above.
+        if want_pr:
+            from .pr import build_pr_bundle
+            pr_path, patch_path = build_pr_bundle(
+                args.pr, label, findings, after_findings, counts, after_counts,
+                diff, future_before, future_after, blast_groups,
+                security_flags, as_of, applied)
+            # Future-test log inside the bundle too, when one was run
+            # (skip the copy when the log already lives in the bundle).
+            if want_future and args.future_test_log:
+                log_src = Path(args.future_test_log).resolve()
+                log_dst = (Path(args.pr) / "future-test.log").resolve()
+                if log_src != log_dst:
+                    shutil.copy(args.future_test_log, Path(args.pr) / "future-test.log")
+            print(f"\nPR bundle: {pr_path}")
+            print(f"Patch: {patch_path}")
+            print("Nothing was pushed. Review the bundle, then open the PR yourself.")
+        return 0
+    finally:
+        if tmpdir:
+            shutil.rmtree(tmpdir, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
