@@ -1,0 +1,699 @@
+"""Unit tests for repo-time-machine. Standard library unittest only.
+
+Run:  python3 -m unittest discover -s tests -v
+"""
+import tempfile
+import unittest
+from datetime import date
+from pathlib import Path
+
+from repo_time_machine.detect import Finding, detect
+from repo_time_machine.eol import lookup, lookup_action
+from repo_time_machine.report import render_html, render_markdown, risk_for, sort_for_migration
+
+AS_OF = date(2026, 12, 5)
+
+
+def _finding(name, current, eol, known=True):
+    return Finding("runtime", name, current, "test", eol, known, "", "")
+
+
+class TestEolTables(unittest.TestCase):
+    def test_node_20_eol(self):
+        eol, _note, known = lookup("node", "20")
+        self.assertTrue(known)
+        self.assertEqual(eol, date(2026, 4, 30))
+
+    def test_node_22_eol(self):
+        eol, _note, known = lookup("node", "22")
+        self.assertEqual(eol, date(2027, 4, 30))
+
+    def test_python_310_eol(self):
+        eol, _note, known = lookup("python", "3.10")
+        self.assertEqual(eol, date(2026, 10, 1))
+
+    def test_python_39_is_expired_by_dec_2026(self):
+        eol, _note, known = lookup("python", "3.9")
+        self.assertTrue(known)
+        self.assertLess(eol, AS_OF)
+
+    def test_unknown_version_is_not_invented(self):
+        eol, _note, known = lookup("node", "99")
+        self.assertFalse(known)
+        self.assertIsNone(eol)
+
+    def test_go_126_has_no_fixed_eol(self):
+        eol, note, known = lookup("go", "1.26")
+        self.assertTrue(known)  # in the table, deliberately
+        self.assertIsNone(eol)  # but with no fixed date
+        self.assertIn("two latest", note)
+
+    def test_checkout_v3_retired(self):
+        eol, _note, known = lookup_action("actions/checkout", "3")
+        self.assertTrue(known)
+        self.assertEqual(eol, date(2024, 11, 12))
+
+    def test_unknown_action_is_not_invented(self):
+        eol, _note, known = lookup_action("actions/checkout", "99")
+        self.assertFalse(known)
+        self.assertIsNone(eol)
+
+
+class TestRisk(unittest.TestCase):
+    def test_expired(self):
+        self.assertEqual(risk_for(_finding("Node.js", "18", date(2025, 4, 30)), AS_OF), "expired")
+
+    def test_red_under_180_days(self):
+        # Python 3.10 EOL 2026-10-01 was 65 days before AS_OF -> expired, so use a future one.
+        self.assertEqual(risk_for(_finding("X", "1", date(2027, 3, 1)), AS_OF), "red")
+
+    def test_yellow_under_365_days(self):
+        self.assertEqual(risk_for(_finding("X", "1", date(2027, 9, 1)), AS_OF), "yellow")
+
+    def test_green_over_365_days(self):
+        self.assertEqual(risk_for(_finding("X", "1", date(2028, 4, 30)), AS_OF), "green")
+
+    def test_unknown_when_no_date(self):
+        self.assertEqual(risk_for(_finding("X", "1", None, known=False), AS_OF), "unknown")
+        self.assertEqual(risk_for(_finding("X", "1", None, known=True), AS_OF), "unknown")
+
+
+class TestMigrationOrder(unittest.TestCase):
+    def test_earliest_eol_first_unknown_last(self):
+        findings = [
+            _finding("Python", "3.11", date(2027, 10, 31)),
+            _finding("Node.js", "20", date(2026, 4, 30)),
+            _finding("Mystery", "1", None, known=False),
+            _finding("Node.js", "22", date(2027, 4, 30)),
+        ]
+        ordered = sort_for_migration(findings, AS_OF)
+        self.assertEqual([f.current for f in ordered], ["20", "22", "3.11", "1"])
+
+    def test_same_runtime_pinned_in_three_places_is_one_migration(self):
+        from repo_time_machine.report import migration_groups
+        findings = [
+            Finding("runtime", "Node.js", "18", "package.json", date(2025, 4, 30), True, "", ""),
+            Finding("runtime", "Node.js", "18", ".nvmrc", date(2025, 4, 30), True, "", ""),
+            Finding("base-image", "node:18-alpine", "18", "Dockerfile", date(2025, 4, 30), True, "", ""),
+            Finding("runtime", "Python", "3.9", "pyproject.toml", date(2025, 10, 31), True, "", ""),
+        ]
+        groups = migration_groups(findings, AS_OF)
+        self.assertEqual(len(groups), 2)
+        self.assertEqual(groups[0]["finding"].name, "Node.js")
+        self.assertEqual(groups[0]["sources"], ["package.json", ".nvmrc", "Dockerfile"])
+
+
+class TestDetectors(unittest.TestCase):
+    def _repo(self, files):
+        tmp = tempfile.TemporaryDirectory()
+        root = Path(tmp.name)
+        for rel, content in files.items():
+            path = root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content, encoding="utf-8")
+        self.addCleanup(tmp.cleanup)
+        return root
+
+    def test_package_json_engines_node(self):
+        root = self._repo({"package.json": '{"engines": {"node": ">=18"}, "dependencies": {"express": "^4.19.0"}}'})
+        findings, _skipped = detect(root)
+        node = [f for f in findings if f.name == "Node.js"]
+        self.assertEqual(len(node), 1)
+        self.assertEqual(node[0].current, "18")
+        self.assertEqual(node[0].eol, date(2025, 4, 30))
+        self.assertIn("express", [f.name for f in findings if f.kind == "dependency"])
+
+    def test_nvmrc_and_python_version(self):
+        root = self._repo({".nvmrc": "20\n", ".python-version": "3.10\n"})
+        findings, _skipped = detect(root)
+        by_name = {f.name: f for f in findings}
+        self.assertEqual(by_name["Node.js"].current, "20")
+        self.assertEqual(by_name["Python"].current, "3.10")
+
+    def test_pyproject_requires_python(self):
+        root = self._repo({"pyproject.toml": '[project]\nname = "demo"\nrequires-python = ">=3.9"\ndependencies = ["requests>=2.0"]\n'})
+        findings, _skipped = detect(root)
+        python = [f for f in findings if f.name == "Python"]
+        self.assertEqual(len(python), 1)
+        self.assertEqual(python[0].current, "3.9")
+        self.assertEqual(python[0].eol, date(2025, 10, 31))
+
+    def test_go_mod(self):
+        root = self._repo({"go.mod": "module example.com/demo\n\ngo 1.23\n"})
+        findings, _skipped = detect(root)
+        go = [f for f in findings if f.name == "Go"]
+        self.assertEqual(len(go), 1)
+        self.assertEqual(go[0].eol, date(2025, 8, 12))
+
+    def test_dockerfile_node_base_image(self):
+        root = self._repo({"Dockerfile": "FROM node:18-alpine\nWORKDIR /app\n"})
+        findings, _skipped = detect(root)
+        images = [f for f in findings if f.kind == "base-image"]
+        self.assertEqual(len(images), 1)
+        self.assertEqual(images[0].name, "node:18-alpine")
+        self.assertEqual(images[0].current, "18")
+        self.assertEqual(images[0].eol, date(2025, 4, 30))
+
+    def test_workflow_checkout_v3_and_runner(self):
+        root = self._repo({".github/workflows/ci.yml": (
+            "jobs:\n  test:\n    runs-on: ubuntu-22.04\n"
+            "    steps:\n      - uses: actions/checkout@v3\n"
+            "      - uses: actions/setup-node@v4\n")})
+        findings, _skipped = detect(root)
+        actions = {f.name: f for f in findings if f.kind == "action"}
+        self.assertEqual(actions["actions/checkout"].eol, date(2024, 11, 12))
+        self.assertEqual(actions["actions/setup-node"].eol, date(2026, 9, 23))
+        runners = [f for f in findings if f.kind == "runner"]
+        self.assertEqual(len(runners), 1)
+        self.assertEqual(runners[0].eol, date(2027, 4, 17))
+
+    def test_empty_repo_yields_no_findings(self):
+        root = self._repo({"README.md": "# hello\n"})
+        findings, skipped = detect(root)
+        self.assertEqual(findings, [])
+        self.assertEqual(skipped, [])
+
+
+class TestReports(unittest.TestCase):
+    def test_markdown_sorted_and_contains_risk(self):
+        findings = [
+            _finding("Python", "3.11", date(2027, 10, 31)),
+            _finding("Node.js", "18", date(2025, 4, 30)),
+        ]
+        from repo_time_machine.report import summary_counts
+        md = render_markdown("demo", findings, [], AS_OF, summary_counts(findings, AS_OF))
+        self.assertIn("Node.js 18", md)
+        self.assertIn("EXPIRED", md)
+        # Migration order: Node 18 (2025) before Python 3.11 (2027).
+        self.assertLess(md.index("1. **Node.js 18**"), md.index("2. **Python 3.11**"))
+
+    def test_html_is_self_contained_offline(self):
+        findings = [_finding("Node.js", "20", date(2026, 4, 30))]
+        from repo_time_machine.report import summary_counts
+        html_doc = render_html("demo", findings, [], AS_OF, summary_counts(findings, AS_OF))
+        self.assertIn("<!DOCTYPE html>", html_doc)
+        self.assertIn("Node.js", html_doc)
+        # No external resources: no script/link/img src, no http(s) URLs
+        # except the textual SOURCES note (which contains no link).
+        self.assertNotIn("<script", html_doc)
+        self.assertNotIn("<link", html_doc)
+        self.assertNotIn("https://", html_doc)
+        self.assertNotIn("http://", html_doc)
+
+
+class TestEolV2(unittest.TestCase):
+    def test_checkout_v7_is_current_major(self):
+        eol, note, known = lookup_action("actions/checkout", "7")
+        self.assertTrue(known)
+        self.assertIsNone(eol)  # current major: no retirement date
+        self.assertIn("v7.0.1", note)
+        self.assertIn("2026-07-20", note)
+
+    def test_setup_python_v5_retired_with_node20(self):
+        eol, _note, known = lookup_action("actions/setup-python", "5")
+        self.assertTrue(known)
+        self.assertEqual(eol, date(2026, 9, 23))
+
+    def test_setup_node_v7_is_current_major(self):
+        eol, note, known = lookup_action("actions/setup-node", "7")
+        self.assertTrue(known)
+        self.assertIsNone(eol)
+        self.assertIn("v7.2.0", note)
+
+    def test_fix_targets_are_verified_current_majors(self):
+        from repo_time_machine.eol import fix_target_for_action
+        self.assertEqual(fix_target_for_action("actions/checkout"), "7")
+        self.assertEqual(fix_target_for_action("actions/setup-node"), "7")
+        self.assertEqual(fix_target_for_action("actions/setup-python"), "7")
+        self.assertEqual(fix_target_for_action("actions/setup-go"), "7")
+        self.assertEqual(fix_target_for_action("actions/cache"), "6")
+        self.assertEqual(fix_target_for_action("actions/upload-artifact"), "7")
+        self.assertIsNone(fix_target_for_action("actions/download-artifact"))
+
+
+class TestFix(unittest.TestCase):
+    def _repo(self, files):
+        tmp = tempfile.TemporaryDirectory()
+        root = Path(tmp.name)
+        for rel, content in files.items():
+            path = root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content, encoding="utf-8")
+        self.addCleanup(tmp.cleanup)
+        return root
+
+    def _menuya_like(self):
+        workflow = ("jobs:\n  watch:\n    runs-on: ubuntu-latest\n"
+                    "    steps:\n      - uses: actions/checkout@v4\n")
+        return self._repo({
+            ".github/workflows/vigilante.yml": workflow,
+            ".github/workflows/vigilante-muse.yml": workflow,
+            "requirements.txt": "discord.py==2.7.1\npython-telegram-bot==21.6\n",
+        })
+
+    def _old_stack(self):
+        return self._repo({
+            "package.json": '{"engines": {"node": ">=18"}, "dependencies": {}}',
+            ".nvmrc": "18\n",
+            "Dockerfile": "FROM node:18-alpine\n",
+            ".python-version": "3.9\n",
+            "pyproject.toml": '[project]\nname = "demo"\nrequires-python = ">=3.9"\n',
+            ".github/workflows/ci.yml": (
+                "jobs:\n  test:\n    runs-on: ubuntu-22.04\n"
+                "    steps:\n      - uses: actions/checkout@v3\n"
+                "      - uses: actions/setup-node@v4\n"
+                "      - uses: actions/setup-python@v4\n"),
+            "go.mod": "module example.com/demo\n\ngo 1.23\n",
+        })
+
+    def _plan(self, root):
+        from repo_time_machine.fix import plan_fixes
+        findings, _skipped = detect(root)
+        return plan_fixes(root, findings, AS_OF), findings
+
+    def test_dry_run_writes_nothing(self):
+        from repo_time_machine.fix import render_diff
+        root = self._menuya_like()
+        edits, _findings = self._plan(root)
+        self.assertEqual(len(edits), 2)
+        diff = render_diff(edits)
+        self.assertIn("-      - uses: actions/checkout@v4", diff)
+        self.assertIn("+      - uses: actions/checkout@v7", diff)
+        self.assertIn("a/.github/workflows/vigilante.yml", diff)
+        # Nothing was written: the files still say v4.
+        self.assertIn("@v4", (root / ".github/workflows/vigilante.yml").read_text())
+
+    def test_fix_upgrades_checkout_v4_to_v7(self):
+        from repo_time_machine.fix import apply_edits
+        root = self._menuya_like()
+        edits, _findings = self._plan(root)
+        self.assertEqual(apply_edits(root, edits), 2)
+        for name in ("vigilante.yml", "vigilante-muse.yml"):
+            text = (root / ".github/workflows" / name).read_text()
+            self.assertIn("actions/checkout@v7", text)
+            self.assertNotIn("actions/checkout@v4", text)
+
+    def test_fix_is_idempotent(self):
+        from repo_time_machine.fix import apply_edits
+        root = self._menuya_like()
+        edits, _findings = self._plan(root)
+        apply_edits(root, edits)
+        edits2, _findings2 = self._plan(root)
+        self.assertEqual(edits2, [])
+
+    def test_fix_upgrades_node_18_to_24_everywhere(self):
+        from repo_time_machine.fix import apply_edits
+        root = self._old_stack()
+        edits, _findings = self._plan(root)
+        apply_edits(root, edits)
+        self.assertIn('"node": ">=24"', (root / "package.json").read_text())
+        self.assertEqual((root / ".nvmrc").read_text(), "24\n")
+        self.assertIn("FROM node:24-alpine", (root / "Dockerfile").read_text())
+
+    def test_fix_upgrades_python_39_to_313_and_skips_upper_bound(self):
+        from repo_time_machine.fix import apply_edits
+        root = self._old_stack()
+        edits, _findings = self._plan(root)
+        apply_edits(root, edits)
+        self.assertEqual((root / ".python-version").read_text(), "3.13\n")
+        self.assertIn('requires-python = ">=3.13"', (root / "pyproject.toml").read_text())
+        # A range with an upper bound is ambiguous: left untouched.
+        root2 = self._repo({"pyproject.toml":
+                            '[project]\nname = "demo"\nrequires-python = ">=3.9,<3.12"\n'})
+        edits2, _findings2 = self._plan(root2)
+        self.assertEqual(edits2, [])
+
+    def test_fix_upgrades_ubuntu_runner_2204_to_2404(self):
+        from repo_time_machine.fix import apply_edits
+        root = self._old_stack()
+        edits, _findings = self._plan(root)
+        apply_edits(root, edits)
+        text = (root / ".github/workflows/ci.yml").read_text()
+        self.assertIn("runs-on: ubuntu-24.04", text)
+        self.assertNotIn("ubuntu-22.04", text)
+        self.assertIn("actions/checkout@v7", text)
+        self.assertIn("actions/setup-node@v7", text)
+        self.assertIn("actions/setup-python@v7", text)
+
+    def test_fix_leaves_unknown_items_untouched(self):
+        from repo_time_machine.fix import apply_edits
+        root = self._old_stack()
+        edits, _findings = self._plan(root)
+        apply_edits(root, edits)
+        # Go has no unambiguous target (1.26 vs 1.27): untouched.
+        self.assertIn("go 1.23", (root / "go.mod").read_text())
+        # Individual packages are never fixed.
+        root2 = self._menuya_like()
+        edits2, _findings2 = self._plan(root2)
+        apply_edits(root2, edits2)
+        self.assertIn("discord.py==2.7.1", (root2 / "requirements.txt").read_text())
+        self.assertIn("runs-on: ubuntu-latest",
+                      (root2 / ".github/workflows/vigilante.yml").read_text())
+
+    def test_rescan_after_fix_shows_fewer_expired(self):
+        from repo_time_machine.fix import apply_edits
+        from repo_time_machine.report import summary_counts
+        root = self._menuya_like()
+        edits, before = self._plan(root)
+        self.assertEqual(summary_counts(before, AS_OF)["expired"], 2)
+        apply_edits(root, edits)
+        after, _skipped = detect(root)
+        self.assertEqual(summary_counts(after, AS_OF)["expired"], 0)
+
+    def test_fix_refuses_github_url(self):
+        from repo_time_machine.cli import main
+        with self.assertRaises(SystemExit):
+            main(["https://github.com/wzqdurl/menuya-hq-bot", "--fix", "--offline"])
+        with self.assertRaises(SystemExit):
+            main(["wzqdurl/menuya-hq-bot", "--dry-run", "--offline"])
+
+
+class TestFutureTest(unittest.TestCase):
+    def _repo(self, files):
+        tmp = tempfile.TemporaryDirectory()
+        root = Path(tmp.name)
+        for rel, content in files.items():
+            path = root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content, encoding="utf-8")
+        self.addCleanup(tmp.cleanup)
+        return root
+
+    def test_compile_passes_good_py_and_fails_bad_py_with_error(self):
+        from repo_time_machine.future import compile_check
+        root = self._repo({
+            "good.py": "def hello():\n    return 1\n",
+            "bad.py": "def broken(:\n    return 1\n",
+        })
+        result = compile_check(root)
+        self.assertEqual(result["py"]["checked"], 2)
+        self.assertEqual(result["py"]["passed"], 1)
+        self.assertEqual(len(result["py"]["failed"]), 1)
+        self.assertEqual(result["py"]["failed"][0]["file"], "bad.py")
+        self.assertIn("SyntaxError", result["py"]["failed"][0]["error"])
+
+    def test_compile_skips_git_contents(self):
+        from repo_time_machine.future import compile_check
+        root = self._repo({
+            ".git/hooks/bad.py": "def broken(:\n",
+            "ok.py": "x = 1\n",
+        })
+        result = compile_check(root)
+        self.assertEqual(result["py"]["checked"], 1)
+        self.assertEqual(result["py"]["passed"], 1)
+
+    def test_node_check_passes_good_js(self):
+        import shutil
+        if not shutil.which("node"):
+            self.skipTest("node not installed")
+        from repo_time_machine.future import compile_check
+        root = self._repo({"app.js": "const x = 1;\nconsole.log(x);\n"})
+        result = compile_check(root)
+        self.assertTrue(result["js"]["node_available"])
+        self.assertEqual(result["js"]["checked"], 1)
+        self.assertEqual(result["js"]["passed"], 1)
+
+    def test_node_check_error_names_the_syntax_error(self):
+        import shutil
+        if not shutil.which("node"):
+            self.skipTest("node not installed")
+        from repo_time_machine.future import compile_check
+        root = self._repo({"bad.js": "const broken = ;\n"})
+        result = compile_check(root)
+        self.assertEqual(len(result["js"]["failed"]), 1)
+        # Not the "Node.js vX" version banner node prints last.
+        self.assertIn("SyntaxError", result["js"]["failed"][0]["error"])
+        self.assertNotIn("Node.js v", result["js"]["failed"][0]["error"])
+
+    def test_no_test_files_means_no_suites(self):
+        from repo_time_machine.future import detect_test_suites
+        root = self._repo({"app.py": "x = 1\n"})
+        self.assertEqual(detect_test_suites(root), [])
+
+    def test_test_files_without_pytest_report_runner_missing(self):
+        from repo_time_machine.future import _pytest_available, detect_test_suites
+        root = self._repo({"tests/test_x.py": "def test_a():\n    assert True\n"})
+        suites = detect_test_suites(root)
+        self.assertTrue(any(s["kind"] == "pytest" for s in suites))
+        pytest_suite = next(s for s in suites if s["kind"] == "pytest")
+        # Honest either way: runnable must match reality.
+        self.assertEqual(pytest_suite["runnable"], _pytest_available())
+        if not _pytest_available():
+            self.assertIn("not installed", pytest_suite["reason"])
+            self.assertTrue(any(s["kind"] == "unittest" and s["runnable"]
+                                for s in suites))
+
+    def test_unittest_suite_actually_runs_and_passes(self):
+        from repo_time_machine.future import detect_test_suites, run_test_suite
+        root = self._repo({"tests/test_x.py": (
+            "import unittest\n\n\nclass TestX(unittest.TestCase):\n"
+            "    def test_a(self):\n        self.assertTrue(True)\n")})
+        suites = detect_test_suites(root)
+        runnable = [s for s in suites if s["runnable"]]
+        self.assertTrue(runnable)
+        result = run_test_suite(root, runnable[0])
+        self.assertTrue(result["ran"])
+        self.assertTrue(result["passed"])
+
+    def test_future_test_before_after_comparison(self):
+        from repo_time_machine.future import compare_future, future_test
+        root = self._repo({"a.py": "x = 1\n"})
+        before = future_test(root)
+        after = future_test(root)
+        lines = compare_future(before, after)
+        self.assertIn("py: 1/1 compiled before -> 1/1 compiled after", lines)
+
+    def test_cli_future_test_prints_evidence(self):
+        import io
+        from contextlib import redirect_stdout
+        from repo_time_machine.cli import main
+        root = self._repo({"a.py": "x = 1\n"})
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            self.assertEqual(main([str(root), "--offline", "--future-test"]), 0)
+        out = buf.getvalue()
+        self.assertIn("compiled OK", out)
+        self.assertIn("test suite: none found", out)
+
+
+class TestBlastRadius(unittest.TestCase):
+    def _repo(self, files):
+        tmp = tempfile.TemporaryDirectory()
+        root = Path(tmp.name)
+        for rel, content in files.items():
+            path = root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content, encoding="utf-8")
+        self.addCleanup(tmp.cleanup)
+        return root
+
+    def test_node_18_pinned_in_three_files(self):
+        from repo_time_machine.blast import blast_radius
+        root = self._repo({
+            "package.json": '{"engines": {"node": ">=18"}, "dependencies": {}}',
+            ".nvmrc": "18\n",
+            "Dockerfile": "FROM node:18-alpine\n",
+            ".github/workflows/ci.yml": (
+                "jobs:\n  test:\n    runs-on: ubuntu-latest\n"
+                "    steps:\n      - uses: actions/checkout@v3\n"),
+        })
+        findings, _skipped = detect(root)
+        groups = blast_radius(root, findings)
+        node = next(g for g in groups if g["finding"].name == "Node.js")
+        self.assertEqual(node["file_count"], 3)
+        self.assertEqual(node["ref_count"], 3)
+        self.assertEqual(
+            sorted(node["files"]),
+            [".nvmrc", "Dockerfile", "package.json"])
+
+    def test_action_refs_carry_file_and_line(self):
+        from repo_time_machine.blast import blast_radius
+        root = self._repo({
+            ".github/workflows/a.yml": "jobs:\n  x:\n    steps:\n      - uses: actions/checkout@v4\n",
+            ".github/workflows/b.yml": "jobs:\n  y:\n    steps:\n      - uses: actions/checkout@v4\n",
+        })
+        findings, _skipped = detect(root)
+        groups = blast_radius(root, findings)
+        checkout = next(g for g in groups
+                        if g["finding"].name == "actions/checkout")
+        self.assertEqual(checkout["file_count"], 2)
+        self.assertEqual(checkout["ref_count"], 2)
+        self.assertTrue(all(lineno == 4 for _rel, lineno, _line in checkout["refs"]))
+
+    def test_unknown_items_are_not_in_blast_radius(self):
+        from repo_time_machine.blast import blast_radius
+        root = self._repo({"requirements.txt": "discord.py==2.7.1\n"})
+        findings, _skipped = detect(root)
+        self.assertEqual(blast_radius(root, findings), [])
+
+
+class TestSecurity(unittest.TestCase):
+    def _repo(self, files):
+        tmp = tempfile.TemporaryDirectory()
+        root = Path(tmp.name)
+        for rel, content in files.items():
+            path = root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content, encoding="utf-8")
+        self.addCleanup(tmp.cleanup)
+        return root
+
+    def test_expired_runtime_flag_merged_across_files(self):
+        from repo_time_machine.security import security_flags
+        root = self._repo({
+            ".nvmrc": "18\n",
+            "package.json": '{"engines": {"node": ">=18"}}',
+        })
+        findings, _skipped = detect(root)
+        flags = security_flags(root, findings, AS_OF)
+        node_flags = [f for f in flags
+                      if f["title"] == "Node.js 18 is past end of life"]
+        self.assertEqual(len(node_flags), 1)
+        self.assertIn(".nvmrc", node_flags[0]["source"])
+        self.assertIn("package.json", node_flags[0]["source"])
+
+    def test_expired_runtime_flags_no_security_patches(self):
+        from repo_time_machine.security import security_flags
+        root = self._repo({".nvmrc": "18\n"})
+        findings, _skipped = detect(root)
+        flags = security_flags(root, findings, AS_OF)
+        self.assertTrue(any(f["severity"] == "high" and "security fixes" in f["detail"]
+                            for f in flags))
+
+    def test_pull_request_target_with_old_checkout_is_critical(self):
+        from repo_time_machine.security import security_flags
+        root = self._repo({".github/workflows/ci.yml": (
+            "on:\n  pull_request_target:\n    types: [opened]\n"
+            "jobs:\n  test:\n    runs-on: ubuntu-latest\n"
+            "    steps:\n      - uses: actions/checkout@v4\n")})
+        findings, _skipped = detect(root)
+        flags = security_flags(root, findings, AS_OF)
+        critical = [f for f in flags if f["severity"] == "critical"]
+        self.assertEqual(len(critical), 1)
+        self.assertIn("pull_request_target", critical[0]["title"])
+        self.assertIn("2026-06-18", critical[0]["citation"])
+
+    def test_pull_request_target_with_v7_is_only_a_review_note(self):
+        from repo_time_machine.security import security_flags
+        root = self._repo({".github/workflows/ci.yml": (
+            "on:\n  pull_request_target:\n    types: [opened]\n"
+            "jobs:\n  test:\n    runs-on: ubuntu-latest\n"
+            "    steps:\n      - uses: actions/checkout@v7\n")})
+        findings, _skipped = detect(root)
+        flags = security_flags(root, findings, AS_OF)
+        self.assertFalse(any(f["severity"] == "critical" for f in flags))
+        self.assertTrue(any(f["severity"] == "medium" for f in flags))
+
+    def test_nothing_expired_and_no_triggers_means_no_flags(self):
+        from repo_time_machine.security import security_flags
+        root = self._repo({".nvmrc": "24\n"})
+        findings, _skipped = detect(root)
+        self.assertEqual(security_flags(root, findings, AS_OF), [])
+
+
+class TestPR(unittest.TestCase):
+    def _repo(self, files):
+        tmp = tempfile.TemporaryDirectory()
+        root = Path(tmp.name)
+        for rel, content in files.items():
+            path = root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content, encoding="utf-8")
+        self.addCleanup(tmp.cleanup)
+        return root
+
+    def _menuya_like(self):
+        workflow = ("jobs:\n  watch:\n    runs-on: ubuntu-latest\n"
+                    "    steps:\n      - uses: actions/checkout@v4\n")
+        return self._repo({
+            ".github/workflows/vigilante.yml": workflow,
+            ".github/workflows/vigilante-muse.yml": workflow,
+            "requirements.txt": "discord.py==2.7.1\n",
+        })
+
+    def _bundle_inputs(self, root):
+        from repo_time_machine.blast import blast_radius
+        from repo_time_machine.fix import apply_edits, plan_fixes, render_diff
+        from repo_time_machine.report import summary_counts
+        from repo_time_machine.security import security_flags
+        before, _skipped = detect(root)
+        edits = plan_fixes(root, before, AS_OF)
+        diff = render_diff(edits)
+        apply_edits(root, edits)
+        after, _skipped2 = detect(root)
+        return {
+            "before": before, "after": after,
+            "counts_before": summary_counts(before, AS_OF),
+            "counts_after": summary_counts(after, AS_OF),
+            "diff": diff,
+            "blast": blast_radius(root, before),
+            "security": security_flags(root, before, AS_OF),
+        }
+
+    def test_pr_bundle_writes_pr_md_and_patch(self):
+        from repo_time_machine.pr import build_pr_bundle
+        root = self._menuya_like()
+        data = self._bundle_inputs(root)
+        out = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: __import__("shutil").rmtree(out, ignore_errors=True))
+        pr_path, patch_path = build_pr_bundle(
+            out, "demo", data["before"], data["after"],
+            data["counts_before"], data["counts_after"], data["diff"],
+            None, None, data["blast"], data["security"], AS_OF, True)
+        self.assertTrue(pr_path.exists())
+        self.assertTrue(patch_path.exists())
+        text = pr_path.read_text()
+        self.assertIn("Expired: **2 → 0**", text)
+        self.assertIn("Blast radius", text)
+        self.assertIn("Security", text)
+        self.assertIn("Future-test evidence", text)
+        self.assertIn("Checklist before merging", text)
+
+    def test_pr_changed_files_have_no_b_prefix(self):
+        from repo_time_machine.pr import build_pr_bundle
+        root = self._menuya_like()
+        data = self._bundle_inputs(root)
+        out = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: __import__("shutil").rmtree(out, ignore_errors=True))
+        pr_path, _patch = build_pr_bundle(
+            out, "demo", data["before"], data["after"],
+            data["counts_before"], data["counts_after"], data["diff"],
+            None, None, data["blast"], data["security"], AS_OF, True)
+        text = pr_path.read_text()
+        self.assertNotIn("b/.github", text)
+        self.assertIn("- `.github/workflows/vigilante.yml`", text)
+
+    def test_patch_file_is_the_exact_diff(self):
+        from repo_time_machine.pr import build_pr_bundle
+        root = self._menuya_like()
+        data = self._bundle_inputs(root)
+        out = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: __import__("shutil").rmtree(out, ignore_errors=True))
+        _pr, patch_path = build_pr_bundle(
+            out, "demo", data["before"], data["after"],
+            data["counts_before"], data["counts_after"], data["diff"],
+            None, None, data["blast"], data["security"], AS_OF, True)
+        self.assertEqual(patch_path.read_text(), data["diff"])
+        self.assertIn("actions/checkout@v7", patch_path.read_text())
+
+    def test_cli_pr_dry_run_writes_bundle_without_applying(self):
+        import io
+        from contextlib import redirect_stdout
+        from repo_time_machine.cli import main
+        root = self._menuya_like()
+        prdir = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: __import__("shutil").rmtree(prdir, ignore_errors=True))
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            self.assertEqual(main([str(root), "--offline", "--dry-run",
+                                   "--pr", str(prdir)]), 0)
+        self.assertTrue((prdir / "PR.md").exists())
+        self.assertTrue((prdir / "changes.patch").exists())
+        # Dry run wrote nothing: the repo still says v4.
+        self.assertIn("actions/checkout@v4",
+                      (root / ".github/workflows/vigilante.yml").read_text())
+        self.assertIn("NOT applied yet", (prdir / "PR.md").read_text())
+
+
+if __name__ == "__main__":
+    unittest.main()
