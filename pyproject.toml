@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "repo-time-machine"
+version = "0.3.0"
+description = "See what breaks in your repo in the next 1-2 years: runtimes, base images and GitHub Actions reaching end of life."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+repo-time-machine = "repo_time_machine.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["repo_time_machine*"]
