@@ -1,0 +1,46 @@
+Future-test - /tmp/rtm-v3-sample (as of 2026-12-05)
+
+## Before fix
+
+Python: 2/3 files compiled OK
+  FAIL broken.py: SyntaxError: invalid syntax
+JavaScript: 1/2 files syntax-checked OK
+  FAIL bad.js: SyntaxError: Unexpected token ';'
+
+Test suite (pytest): NOT RUN - test files found but pytest is not installed; nothing was installed
+Test suite (unittest): PASSED (exit 0) - /usr/bin/python3 -m unittest discover -s tests
+  --- last output ---
+  .
+  ----------------------------------------------------------------------
+  Ran 1 test in 0.000s
+  OK
+Test suite (npm): PASSED (exit 0) - npm test
+  --- last output ---
+  > old-stack-demo@1.0.0 test
+  > node --check app.js
+
+## After fix
+
+Python: 2/3 files compiled OK
+  FAIL broken.py: SyntaxError: invalid syntax
+JavaScript: 1/2 files syntax-checked OK
+  FAIL bad.js: SyntaxError: Unexpected token ';'
+
+Test suite (pytest): NOT RUN - test files found but pytest is not installed; nothing was installed
+Test suite (unittest): PASSED (exit 0) - /usr/bin/python3 -m unittest discover -s tests
+  --- last output ---
+  .
+  ----------------------------------------------------------------------
+  Ran 1 test in 0.000s
+  OK
+Test suite (npm): PASSED (exit 0) - npm test
+  --- last output ---
+  > old-stack-demo@1.0.0 test
+  > node --check app.js
+
+## Before -> after
+
+- py: 2/3 compiled before -> 2/3 compiled after
+- js: 1/2 compiled before -> 1/2 compiled after
+
+Method: Python files were only compiled (py_compile parses, never imports or runs code); JS files were only syntax-checked (node --check). Test suites run only when test files exist and the runner is already installed; nothing was installed and no entrypoint was executed.
