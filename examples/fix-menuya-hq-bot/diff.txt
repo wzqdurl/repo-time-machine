@@ -1,0 +1,16 @@
+--- a/.github/workflows/vigilante-muse.yml
++++ b/.github/workflows/vigilante-muse.yml
+@@ -2,4 +2,4 @@
+   watch:
+     runs-on: ubuntu-latest
+     steps:
+-      - uses: actions/checkout@v4
++      - uses: actions/checkout@v7
+--- a/.github/workflows/vigilante.yml
++++ b/.github/workflows/vigilante.yml
+@@ -2,4 +2,4 @@
+   watch:
+     runs-on: ubuntu-latest
+     steps:
+-      - uses: actions/checkout@v4
++      - uses: actions/checkout@v7
