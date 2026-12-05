@@ -1,0 +1,22 @@
+Future-test - /tmp/rtm-v3-demo (as of 2026-12-05)
+
+## Before fix
+
+Python: 3/3 files compiled OK
+JavaScript: 0/0 files syntax-checked OK
+
+Test suite: none found in this repo (no test files, no npm test script).
+
+## After fix
+
+Python: 3/3 files compiled OK
+JavaScript: 0/0 files syntax-checked OK
+
+Test suite: none found in this repo (no test files, no npm test script).
+
+## Before -> after
+
+- py: 3/3 compiled before -> 3/3 compiled after
+- js: 0/0 compiled before -> 0/0 compiled after
+
+Method: Python files were only compiled (py_compile parses, never imports or runs code); JS files were only syntax-checked (node --check). Test suites run only when test files exist and the runner is already installed; nothing was installed and no entrypoint was executed.
