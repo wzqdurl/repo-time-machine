@@ -1,0 +1,15 @@
+repo-time-machine 0.3.0 - /tmp/rtm-v3-sample (as of 2026-12-05)
+14 items: 9 expired, 1 high, 0 soon, 0 ok, 4 unknown EOL
+
+Migration order - fix what breaks first:
+  1. actions/checkout v3 - EOL 2024-11-12 (753 days ago) [expired] - .github/workflows/ci.yml
+  2. actions/setup-python v4 - EOL 2024-11-12 (753 days ago) [expired] - .github/workflows/ci.yml
+  3. Node.js 18 - EOL 2025-04-30 (584 days ago) [expired] - package.json, .nvmrc, Dockerfile
+  4. Go 1.23 - EOL 2025-08-12 (480 days ago) [expired] - go.mod
+  5. Python 3.9 - EOL 2025-10-31 (400 days ago) [expired] - .python-version, pyproject.toml
+  6. actions/checkout v4 - EOL 2026-09-23 (73 days ago) [expired] - .github/workflows/nightly.yml
+  7. GitHub runner ubuntu-22.04 - EOL 2027-04-17 (in 133 days) [red] - .github/workflows/ci.yml
+
+4 items have no known EOL date (not guessed) - see the full report.
+
+Markdown report (report): examples/v3-demo-old-stack/before.md
