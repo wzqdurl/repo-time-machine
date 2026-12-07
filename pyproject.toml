@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "repo-time-machine"
-version = "0.4.0"
+version = "0.5.0"
 description = "See what breaks in your repo in the next 1-2 years: runtimes, base images and GitHub Actions reaching end of life."
 readme = "README.md"
 license = { text = "MIT" }

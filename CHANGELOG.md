@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.5.0 — 2026-12-07
+
+- **Mega audit (`--mega-audit`)** — projects the repo +1/+2/+3/+5 years
+  as if it were in production and simulates users and load. For every
+  risk it answers "this breaks in X days" (real EOL date) and "this
+  breaks at Y users / Z rps" (load threshold derived from the
+  simulation parameters), plus the first break point of the whole
+  system. Break thresholds: runtimes at `users0 · (rps_capacity/rps0)`,
+  CI at `users0 · (ci_capacity/builds0)`; dates from inverting the
+  growth curve. Four personas (new user, power user, integrator,
+  admin) with failed requests/day and impact; security windows in
+  unpatched days; saturation points for traffic/storage/CI; migrate
+  on-time vs late cost in hours and dollars; assumptions section
+  labelling every number as real data, projection or model.
+  Deterministic with `--mega-seed` (default 42). Full reports with
+  `--mega-md` / `--mega-json`. Items with no known EOL are listed as
+  "cannot project", never guessed. Example reports in
+  `examples/v5-mega-audit/` (old-stack demo + self-audit).
+- Tests: 70 → 83, all passing.
+
 ## 0.4.0 — 2026-12-07
 
 - **Ruby detection** — fifth ecosystem: `.ruby-version`, the `ruby "..."`

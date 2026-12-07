@@ -784,7 +784,7 @@ class TestJsonReport(unittest.TestCase):
         data = render_json("demo", findings, ["skipped item"], AS_OF,
                            summary_counts(findings, AS_OF))
         self.assertEqual(data["tool"], "repo-time-machine")
-        self.assertEqual(data["version"], "0.4.0")
+        self.assertEqual(data["version"], "0.5.0")
         self.assertEqual(data["summary"]["expired"], 1)
         self.assertEqual(data["summary"]["unknown"], 1)
         self.assertEqual(data["summary"]["total"], 2)
@@ -860,6 +860,178 @@ class TestCIWorkflow(unittest.TestCase):
         self.assertNotRegex(text, r"actions/checkout@v[34]\b")
         self.assertNotIn("ubuntu-22.04", text)
 
+
+
+class TestMegaAudit(unittest.TestCase):
+    """v5: the mega audit answers 'breaks in X days' and 'breaks at Y users'."""
+
+    def _old_stack(self):
+        # Node 18 (EOL 2025-04-30), Python 3.9 (EOL 2025-10-31),
+        # Ruby 3.1 (EOL 2025-03-26), checkout v3 (retired 2024-11-12),
+        # plus one dependency with no EOL date at all.
+        return [
+            _finding("Node.js", "18", date(2025, 4, 30)),
+            _finding("Python", "3.9", date(2025, 10, 31)),
+            _finding("Ruby", "3.1.0", date(2025, 3, 26)),
+            Finding("action", "actions/checkout", "v3", "ci.yml",
+                    date(2024, 11, 12), True, "", ""),
+            Finding("dependency", "left-pad", "^1.0.0", "package.json",
+                    None, False, "no EOL tracked", ""),
+        ]
+
+    def _audit(self, **overrides):
+        from repo_time_machine.mega import MegaParams, run_mega_audit
+        params = MegaParams(**overrides)
+        return run_mega_audit(self._old_stack(), date(2026, 12, 7), params, "test-repo")
+
+    def test_deterministic_same_seed(self):
+        import json
+        first = json.dumps(self._audit(), sort_keys=True)
+        second = json.dumps(self._audit(), sort_keys=True)
+        self.assertEqual(first, second)
+
+    def test_different_seed_changes_simulation(self):
+        first = self._audit(seed=42)
+        second = self._audit(seed=7)
+        probs_a = [y["failure_probability"] for p in first["personas"] for y in p["years"]]
+        probs_b = [y["failure_probability"] for p in second["personas"] for y in p["years"]]
+        self.assertNotEqual(probs_a, probs_b)
+        # ...but the break thresholds (real dates + formulas) do not move.
+        self.assertEqual(first["break_table"], second["break_table"])
+        self.assertEqual(first["first_break"], second["first_break"])
+
+    def test_horizons_cover_1_2_3_5_years(self):
+        audit = self._audit()
+        self.assertEqual([t["year"] for t in audit["timeline"]], [1, 2, 3, 5])
+        self.assertEqual(audit["timeline"][0]["date"], "2027-12-07")
+        self.assertEqual(audit["timeline"][-1]["date"], "2031-12-07")
+
+    def test_break_table_answers_time_and_users(self):
+        audit = self._audit()
+        rows = {r["item"]: r for r in audit["break_table"]}
+        # Node 18 expired 2025-04-30, as_of 2026-12-07 -> already broken.
+        node = rows["Node.js 18"]
+        self.assertEqual(node["time_break_days"], -586)
+        self.assertEqual(node["time_break"], "already broken")
+        self.assertEqual(node["first_break"], "time")
+        # Load break formula: users0 * (capacity / rps0) = 10000 * (1000/50).
+        self.assertEqual(node["load_break_users"], 200000)
+        self.assertEqual(node["load_break_rps"], 1000)
+        # checkout v3 is an Action: load break from CI capacity,
+        # users0 * (200/20) = 100000 users.
+        checkout = rows["actions/checkout v3"]
+        self.assertEqual(checkout["load_break_users"], 100000)
+        self.assertEqual(checkout["time_break_days"], -755)
+
+    def test_first_break_is_the_earliest(self):
+        audit = self._audit()
+        fb = audit["first_break"]
+        self.assertEqual(fb["item"], "actions/checkout v3")
+        self.assertEqual(fb["dimension"], "time")
+        self.assertEqual(fb["date"], "2024-11-12")
+        self.assertEqual(fb["days_from_now"], -755)
+        # At the EOL date the user count is still the starting one
+        # (the break is already in the past).
+        self.assertEqual(fb["users"], 10000)
+
+    def test_unknown_is_never_projected(self):
+        audit = self._audit()
+        self.assertEqual(len(audit["cannot_project"]), 1)
+        self.assertEqual(audit["cannot_project"][0]["item"], "left-pad ^1.0.0")
+        items = [r["item"] for r in audit["break_table"]]
+        self.assertNotIn("left-pad ^1.0.0", items)
+
+    def test_four_personas_shares_sum_to_one(self):
+        from repo_time_machine.mega import PERSONAS
+        audit = self._audit()
+        self.assertEqual(len(audit["personas"]), 4)
+        self.assertAlmostEqual(sum(p["share_of_traffic"] for p in audit["personas"]), 1.0)
+        self.assertEqual([p["id"] for p in audit["personas"]],
+                         [p["id"] for p in PERSONAS])
+        for persona in audit["personas"]:
+            self.assertEqual(len(persona["years"]), 4)  # horizons 1,2,3,5
+            for year in persona["years"]:
+                self.assertGreaterEqual(year["failed_requests_per_day"], 0)
+
+    def test_saturation_uses_the_documented_formula(self):
+        import math
+        audit = self._audit()
+        # rps 50 -> 1000 at +35%/yr: ln(20)/ln(1.35) years.
+        expected_years = round(math.log(1000 / 50) / math.log(1.35), 2)
+        self.assertEqual(audit["saturation"]["rps_capacity"]["years_from_now"], expected_years)
+        self.assertEqual(audit["saturation"]["rps_capacity"]["users_at_saturation"], 200000)
+
+    def test_flat_growth_means_no_load_break(self):
+        audit = self._audit(growth=0.0)
+        for row in audit["break_table"]:
+            self.assertIsNone(row["load_break_date"])
+            self.assertIn("never at current growth", row["load_break"])
+        self.assertIsNone(audit["saturation"]["rps_capacity"]["years_from_now"])
+
+    def test_late_migration_costs_more_than_on_time(self):
+        audit = self._audit()
+        on_time = audit["costs"]["on_time"]["hours"]
+        self.assertGreater(on_time, 0)
+        for late in audit["costs"]["late_by_year"]:
+            self.assertGreater(late["total_hours"], on_time)
+            self.assertGreater(late["vs_on_time"], 1.0)
+        # Costs grow with time: waiting 5 years costs more than 1 year.
+        late = audit["costs"]["late_by_year"]
+        self.assertGreater(late[-1]["total_hours"], late[0]["total_hours"])
+
+    def test_security_windows_grow_with_time(self):
+        audit = self._audit()
+        self.assertEqual(len(audit["security_windows"]), 4)  # Node, Python, Ruby, checkout
+        for window in audit["security_windows"]:
+            days = [w["unpatched_days"] for w in window["windows"]]
+            self.assertEqual(days, sorted(days))
+            self.assertEqual(window["windows"][-1]["severity"], "critical")
+
+    def test_json_structure_is_complete(self):
+        audit = self._audit()
+        for key in ("tool", "version", "audit", "target", "as_of", "horizon_years",
+                    "seed", "parameters", "timeline", "break_table", "first_break",
+                    "cannot_project", "saturation", "security_windows", "personas",
+                    "costs", "migration_plan", "assumptions"):
+            self.assertIn(key, audit)
+        self.assertEqual(audit["audit"], "mega-audit")
+        self.assertEqual(audit["version"], "0.5.0")
+        # Migration plan is ordered by first break.
+        firsts = [s["first_break_date"] for s in audit["migration_plan"]]
+        self.assertEqual(firsts, sorted(firsts))
+        # Assumptions say what is real and what is a model.
+        joined = " ".join(audit["assumptions"])
+        self.assertIn("REAL DATA", joined)
+        self.assertIn("MODEL", joined)
+        self.assertIn("PROJECTION", joined)
+
+    def test_cli_mega_audit_end_to_end(self):
+        import io
+        import json
+        from contextlib import redirect_stdout
+        from repo_time_machine.cli import main
+        root = Path(tempfile.mkdtemp())
+        (root / "package.json").write_text(
+            '{"engines": {"node": ">=18"}, "dependencies": {}}', encoding="utf-8")
+        (root / ".python-version").write_text("3.9\n", encoding="utf-8")
+        out_md = Path(tempfile.mkdtemp()) / "mega.md"
+        out_json = Path(tempfile.mkdtemp()) / "mega.json"
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            self.assertEqual(main([str(root), "--offline", "--as-of", "2026-12-07",
+                                   "--mega-audit", "--mega-md", str(out_md),
+                                   "--mega-json", str(out_json)]), 0)
+        console = buf.getvalue()
+        self.assertIn("MEGA AUDIT", console)
+        self.assertIn("breaks FIRST", console)
+        data = json.loads(out_json.read_text(encoding="utf-8"))
+        self.assertEqual(data["audit"], "mega-audit")
+        self.assertEqual(data["first_break"]["item"], "Node.js 18")
+        self.assertEqual(data["first_break"]["dimension"], "time")
+        md = out_md.read_text(encoding="utf-8")
+        self.assertIn("First break point", md)
+        self.assertIn("Break thresholds", md)
+        self.assertIn("Assumptions", md)
 
 
 if __name__ == "__main__":

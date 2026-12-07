@@ -7,7 +7,7 @@
 
 Point it at a repo and see **what breaks in the next 1–2 years** — which runtimes, dependencies, base images and GitHub Actions versions go end-of-life, with dates, risk levels, and a migration roadmap ordered by what breaks first.
 
-v2 **fixes** what it reports (`--fix`). v3 **proves the fix works** (`--future-test`: compile + the repo's own test suite, before and after), shows **where each expired item bites** (`--blast-radius`), flags **what it actually risks** (`--security`), and hands you a **ready-to-open PR bundle** (`--pr`). v4 adds **Ruby** detection, a **machine-readable `--json` report for CI**, and **tests that run on every push**.
+v2 **fixes** what it reports (`--fix`). v3 **proves the fix works** (`--future-test`: compile + the repo's own test suite, before and after), shows **where each expired item bites** (`--blast-radius`), flags **what it actually risks** (`--security`), and hands you a **ready-to-open PR bundle** (`--pr`). v4 adds **Ruby** detection, a **machine-readable `--json` report for CI**, and **tests that run on every push**. v5 adds the **mega audit** (`--mega-audit`): it takes the repo 1–5 years into the future as if it were in production, simulates users and load, and answers for every risk *"this breaks in X days"* and *"this breaks at Y users / Z rps"* — with the first break point of the whole system.
 
 Real output — a sample repo with Node 18, Python 3.9, Ruby 3.1 and `actions/checkout@v3`, scanned 2026-12-07:
 
@@ -276,6 +276,70 @@ expired item. The workflow pins only `actions/checkout@v7` and
 `actions/setup-python@v7` (the verified current majors), so the
 tool's own CI passes its own scan.
 
+## v5 — mega audit: the repo, years into the future, in production
+
+`--mega-audit` answers the question the plain scan cannot: **when
+does this actually break, and at how many users?** It projects the
+repo +1, +2, +3 and +5 years using the real EOL table, models it as
+a production system (users, traffic, data — all configurable), and
+simulates four user personas hitting it. Same seed, same numbers.
+
+```bash
+repo-time-machine ./my-project --mega-audit \
+  --mega-users 10000 --mega-growth 0.35 --mega-rps 50 \
+  --mega-md mega-audit.md --mega-json mega-audit.json
+```
+
+Real output, on the old-stack demo (`examples/v5-mega-audit/`):
+
+```
+MEGA AUDIT — first break point:
+  actions/checkout v3 breaks FIRST — time — on 2024-11-12
+  (-755 days, ~-24.8 months), at 10,000 users / 50.0 rps
+
+Break thresholds (time | users):
+  actions/checkout v3: already broken (EOL 2024-11-12) |
+    load: 100,000 users / 500.0 rps | first: time 2024-11-12
+  Ruby 3.1.0: already broken (EOL 2025-03-26) |
+    load: 200,000 users / 1000.0 rps | first: time 2025-03-26
+  Node.js 18: already broken (EOL 2025-04-30) |
+    load: 200,000 users / 1000.0 rps | first: time 2025-04-30
+  Python 3.9: already broken (EOL 2025-10-31) |
+    load: 200,000 users / 1000.0 rps | first: time 2025-10-31
+  GitHub runner ubuntu-22.04: breaks in 131 days (EOL 2027-04-17) |
+    load: 100,000 users / 500.0 rps | first: time 2027-04-17
+
+Timeline:
+  +1y 2027-12-07: 13,500 users, 67.5 rps, 30.0 GB, 8 expired, fail/req 0.131
+  +5y 2031-12-07: 44,840 users, 224.2 rps, 151.9 GB, 8 expired, fail/req 0.131
+
+Cost on time: 74h ($3,700.0) — waiting +5y costs 1133.7h ($56,685.0, 15.32x)
+```
+
+Two break dimensions, each with its formula written in the report:
+
+- **Time break (real data):** the EOL / retirement date. No date known
+  means the item is listed as *cannot project* — never guessed.
+- **Load break (model):** traffic grows with users
+  (`rps(t) = rps0 · (1+growth)^t`). A runtime breaks at
+  `users0 · (rps_capacity / rps0)` — past the stack's capacity you
+  must scale out, and scaling an EOL runtime means running *more*
+  unpatched instances. CI breaks at `users0 · (ci_capacity /
+  builds_per_day)`, because builds grow with users. The date a user
+  count is reached comes from inverting the growth curve.
+  Defaults: 10,000 users, +35%/yr, 50 rps, 1,000 rps capacity,
+  500 GB storage ceiling, 200 CI builds/day — all overridable with
+  `--mega-*` flags.
+
+The full Markdown/JSON report adds: the year-by-year timeline,
+saturation points (traffic / storage / CI), security windows in
+unpatched days, the four personas (new user, power user, integrator,
+admin) with failed requests per day and what each one feels, the
+migrate-on-time vs migrate-late cost (hours and dollars, with the
+late multiplier and incident model spelled out), a migration plan
+ordered by first break, and an **Assumptions** section that labels
+every number as real data, projection or model.
+
 ## Risk levels
 
 | Risk | Meaning |
@@ -309,6 +373,12 @@ See [`examples/`](examples/) for a Markdown and an HTML report generated from re
 - `--future-test` compiles Python files and syntax-checks JS files only — it never executes repo code — but running a repo's own test suite does execute that repo's test files. That is the point of a future-test, and it only ever runs in a disposable local copy, with a timeout, and only when test files exist and the runner is already installed. If no suite exists, or the runner is missing, it says so instead of faking a pass. `unittest` discovery only collects `TestCase` classes; pytest-style plain functions need pytest installed.
 - `--blast-radius` measures references in config/workflow files only (package.json, requirements, pyproject, go.mod, Gemfile, Dockerfiles, version files, `.github/workflows`). A bare version number in source code is not counted — that number would be noise.
 - `--pr` writes files only. It never pushes, never calls the GitHub API, and never opens a PR by itself.
+- `--mega-audit` load thresholds, failure probabilities and costs are
+  models built on the parameters you pass (defaults: 10,000 users,
+  +35%/yr, 50 rps, 1,000 rps capacity) — not measurements of your
+  system. Change the parameters to match your real traffic before
+  quoting its numbers; the report's Assumptions section says exactly
+  which numbers are real data and which are model.
 
 ## Contributing
 

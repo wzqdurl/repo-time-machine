@@ -19,7 +19,7 @@ from .report import (display_name, migration_groups, render_html,
                      render_json, render_markdown, risk_for,
                      sort_for_migration, summary_counts)
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 
 
 def parse_as_of(text):
@@ -112,6 +112,40 @@ def build_parser():
     parser.add_argument("--security", action="store_true",
                         help="flag what the expired items actually risk (no security patches "
                              "after EOL; pull_request_target + old checkout), citing SOURCES.md.")
+    parser.add_argument("--mega-audit", action="store_true",
+                        help="v5 mega audit: project the repo +1/+2/+3/+5 years as if in "
+                             "production, simulate users and load, and answer for every risk "
+                             "'this breaks in X days' and 'this breaks at Y users / Z rps'. "
+                             "Deterministic for a fixed --mega-seed.")
+    parser.add_argument("--mega-years", type=int, default=5,
+                        help="mega-audit horizon in years (1-10, default 5)")
+    parser.add_argument("--mega-users", type=int, default=10000,
+                        help="mega-audit: users today (default 10000)")
+    parser.add_argument("--mega-growth", type=float, default=0.35,
+                        help="mega-audit: user/traffic growth per year, e.g. 0.35 = +35%% (default 0.35)")
+    parser.add_argument("--mega-rps", type=float, default=50.0,
+                        help="mega-audit: requests/second today (default 50)")
+    parser.add_argument("--mega-data-gb", type=float, default=20.0,
+                        help="mega-audit: data stored today, GB (default 20)")
+    parser.add_argument("--mega-data-growth", type=float, default=0.5,
+                        help="mega-audit: data growth per year, e.g. 0.5 = +50%% (default 0.5)")
+    parser.add_argument("--mega-seed", type=int, default=42,
+                        help="mega-audit: RNG seed for the user simulation (default 42; "
+                             "same seed reproduces the same numbers)")
+    parser.add_argument("--mega-rps-capacity", type=float, default=1000.0,
+                        help="mega-audit: rps one as-is stack sustains before scale-out (default 1000)")
+    parser.add_argument("--mega-data-cap-gb", type=float, default=500.0,
+                        help="mega-audit: GB before a storage-tier migration is needed (default 500)")
+    parser.add_argument("--mega-ci-capacity", type=float, default=200.0,
+                        help="mega-audit: CI builds/day the current setup sustains (default 200)")
+    parser.add_argument("--mega-builds-per-day", type=float, default=20.0,
+                        help="mega-audit: CI builds/day today (default 20)")
+    parser.add_argument("--mega-hourly-rate", type=float, default=50.0,
+                        help="mega-audit: USD per engineer-hour for cost estimates (default 50)")
+    parser.add_argument("--mega-md", metavar="FILE",
+                        help="mega-audit: write the full Markdown report to FILE")
+    parser.add_argument("--mega-json", metavar="FILE",
+                        help="mega-audit: write the full machine-readable JSON report to FILE")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     return parser
 
@@ -213,6 +247,36 @@ def main(argv=None):
         if args.security:
             print()
             print(render_security(security_flags))
+
+        # --mega-audit: run on the pre-fix scan (the state the repo is
+        # actually in today), whatever --fix does afterwards.
+        if args.mega_audit:
+            from .mega import MegaParams, render_mega_console, render_mega_markdown, run_mega_audit
+            mega_params = MegaParams(
+                years=args.mega_years, users=args.mega_users, growth=args.mega_growth,
+                rps=args.mega_rps, data_gb=args.mega_data_gb,
+                data_growth=args.mega_data_growth, seed=args.mega_seed,
+                rps_capacity=args.mega_rps_capacity, data_cap_gb=args.mega_data_cap_gb,
+                ci_capacity=args.mega_ci_capacity, builds_per_day=args.mega_builds_per_day,
+                hourly_rate=args.mega_hourly_rate,
+            )
+            try:
+                mega_params.validate()
+            except ValueError as exc:
+                raise SystemExit(f"--mega-audit: {exc}")
+            mega = run_mega_audit(findings, as_of, mega_params, label)
+            print()
+            print(render_mega_console(mega))
+            if args.mega_md:
+                Path(args.mega_md).parent.mkdir(parents=True, exist_ok=True)
+                Path(args.mega_md).write_text(render_mega_markdown(mega), encoding="utf-8")
+                print(f"\nMega-audit report: {args.mega_md}")
+            if args.mega_json:
+                import json as _json2
+                Path(args.mega_json).parent.mkdir(parents=True, exist_ok=True)
+                Path(args.mega_json).write_text(
+                    _json2.dumps(mega, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+                print(f"Mega-audit JSON: {args.mega_json}")
 
         # --future-test, before the fix (so before/after can be compared).
         future_before = None

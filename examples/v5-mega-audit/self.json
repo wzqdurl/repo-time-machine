@@ -1,0 +1,483 @@
+{
+  "tool": "repo-time-machine",
+  "version": "0.5.0",
+  "audit": "mega-audit",
+  "target": ".",
+  "as_of": "2026-12-07",
+  "horizon_years": 5,
+  "seed": 42,
+  "parameters": {
+    "users_initial": 10000,
+    "growth_per_year": 0.35,
+    "rps_initial": 50.0,
+    "data_gb_initial": 20.0,
+    "data_growth_per_year": 0.5,
+    "rps_capacity": 1000.0,
+    "data_cap_gb": 500.0,
+    "ci_capacity_builds_per_day": 200.0,
+    "builds_per_day_initial": 20.0,
+    "hourly_rate_usd": 50.0
+  },
+  "timeline": [
+    {
+      "year": 1,
+      "date": "2027-12-07",
+      "users": 13500,
+      "rps": 67.5,
+      "data_gb": 30.0,
+      "expired_total": 1,
+      "expired_already_before": 0,
+      "newly_expired": [
+        "Python 3.11"
+      ],
+      "unpatched_days_total": 37,
+      "failure_probability_per_request": 0.021,
+      "rps_saturated": false,
+      "data_cap_reached": false,
+      "ci_saturated": false
+    },
+    {
+      "year": 2,
+      "date": "2028-12-07",
+      "users": 18225,
+      "rps": 91.1,
+      "data_gb": 45.0,
+      "expired_total": 1,
+      "expired_already_before": 0,
+      "newly_expired": [],
+      "unpatched_days_total": 403,
+      "failure_probability_per_request": 0.021,
+      "rps_saturated": false,
+      "data_cap_reached": false,
+      "ci_saturated": false
+    },
+    {
+      "year": 3,
+      "date": "2029-12-07",
+      "users": 24604,
+      "rps": 123.0,
+      "data_gb": 67.5,
+      "expired_total": 2,
+      "expired_already_before": 0,
+      "newly_expired": [
+        "GitHub runner ubuntu-24.04"
+      ],
+      "unpatched_days_total": 958,
+      "failure_probability_per_request": 0.031,
+      "rps_saturated": false,
+      "data_cap_reached": false,
+      "ci_saturated": false
+    },
+    {
+      "year": 5,
+      "date": "2031-12-07",
+      "users": 44840,
+      "rps": 224.2,
+      "data_gb": 151.9,
+      "expired_total": 2,
+      "expired_already_before": 0,
+      "newly_expired": [],
+      "unpatched_days_total": 2418,
+      "failure_probability_per_request": 0.031,
+      "rps_saturated": false,
+      "data_cap_reached": false,
+      "ci_saturated": false
+    }
+  ],
+  "break_table": [
+    {
+      "item": "Python 3.11",
+      "kind": "runtime",
+      "source": "pyproject.toml",
+      "eol": "2027-10-31",
+      "time_break_days": 328,
+      "time_break_months": 10.8,
+      "time_break": "breaks in 328 days",
+      "load_break_users": 200000,
+      "load_break_rps": 1000.0,
+      "load_break_date": "2036-11-30",
+      "load_break": "breaks at 200,000 users / 1000.0 rps",
+      "first_break": "time",
+      "first_break_date": "2027-10-31",
+      "first_break_days_from_now": 328,
+      "first_break_users": 13093,
+      "first_break_rps": 65.5,
+      "how_it_breaks": "Upgrade to Python 3.13 (EOL 2029-10-31) or newer before 2027-10-31."
+    },
+    {
+      "item": "GitHub runner ubuntu-24.04",
+      "kind": "runner",
+      "source": ".github/workflows/tests.yml",
+      "eol": "2029-05-31",
+      "time_break_days": 906,
+      "time_break_months": 29.8,
+      "time_break": "breaks in 906 days",
+      "load_break_users": 100000,
+      "load_break_rps": 500.0,
+      "load_break_date": "2034-08-09",
+      "load_break": "breaks at 100,000 users / 500.0 rps",
+      "first_break": "time",
+      "first_break_date": "2029-05-31",
+      "first_break_days_from_now": 906,
+      "first_break_users": 21052,
+      "first_break_rps": 105.3,
+      "how_it_breaks": "Check docs.github.com for the runner image retirement schedule."
+    }
+  ],
+  "first_break": {
+    "item": "Python 3.11",
+    "kind": "runtime",
+    "dimension": "time",
+    "date": "2027-10-31",
+    "days_from_now": 328,
+    "months_from_now": 10.8,
+    "users": 13093,
+    "rps": 65.5,
+    "how_it_breaks": "Upgrade to Python 3.13 (EOL 2029-10-31) or newer before 2027-10-31."
+  },
+  "cannot_project": [
+    {
+      "item": "actions/checkout v7",
+      "kind": "action",
+      "source": ".github/workflows/tests.yml",
+      "reason": "No EOL date known — verify upstream; no time or load break threshold computed."
+    },
+    {
+      "item": "actions/setup-python v7",
+      "kind": "action",
+      "source": ".github/workflows/tests.yml",
+      "reason": "No EOL date known — verify upstream; no time or load break threshold computed."
+    }
+  ],
+  "saturation": {
+    "rps_capacity": {
+      "limit_rps": 1000.0,
+      "years_from_now": 9.98,
+      "date": "2036-11-30",
+      "users_at_saturation": 200000
+    },
+    "data_cap": {
+      "limit_gb": 500.0,
+      "years_from_now": 7.94,
+      "date": "2034-11-15",
+      "users_at_saturation": 108314
+    },
+    "ci_capacity": {
+      "limit_builds_per_day": 200.0,
+      "years_from_now": 7.67,
+      "date": "2034-08-09",
+      "users_at_saturation": 100000
+    }
+  },
+  "security_windows": [
+    {
+      "item": "Python 3.11",
+      "eol": "2027-10-31",
+      "windows": [
+        {
+          "year": 1,
+          "date": "2027-12-07",
+          "unpatched_days": 37,
+          "severity": "medium"
+        },
+        {
+          "year": 2,
+          "date": "2028-12-07",
+          "unpatched_days": 403,
+          "severity": "critical"
+        },
+        {
+          "year": 3,
+          "date": "2029-12-07",
+          "unpatched_days": 768,
+          "severity": "critical"
+        },
+        {
+          "year": 5,
+          "date": "2031-12-07",
+          "unpatched_days": 1498,
+          "severity": "critical"
+        }
+      ],
+      "note": "After EOL the vendor stops shipping security fixes for this version — known vulnerabilities in it are not patched."
+    },
+    {
+      "item": "GitHub runner ubuntu-24.04",
+      "eol": "2029-05-31",
+      "windows": [
+        {
+          "year": 3,
+          "date": "2029-12-07",
+          "unpatched_days": 190,
+          "severity": "high"
+        },
+        {
+          "year": 5,
+          "date": "2031-12-07",
+          "unpatched_days": 920,
+          "severity": "critical"
+        }
+      ],
+      "note": "After EOL the vendor stops shipping security fixes for this version — known vulnerabilities in it are not patched."
+    }
+  ],
+  "personas": [
+    {
+      "id": "new_user",
+      "name": "New user (sign-up / onboarding)",
+      "share_of_traffic": 0.25,
+      "pattern": "Signs up, installs the client / SDK, runs the first commands.",
+      "breaks_first": "Expired runtimes: the install or first run fails (dependency refuses to install on the old runtime, or the binary no longer runs).",
+      "years": [
+        {
+          "year": 1,
+          "date": "2027-12-07",
+          "users": 13500,
+          "requests_per_day": 1458000,
+          "failure_probability": 0.0216,
+          "failed_requests_per_day": 31472,
+          "impact": "Outage-scale breakage: tens of thousands of failed requests a day — the product is effectively down for this persona."
+        },
+        {
+          "year": 2,
+          "date": "2028-12-07",
+          "users": 18225,
+          "requests_per_day": 1968300,
+          "failure_probability": 0.019,
+          "failed_requests_per_day": 37408,
+          "impact": "Outage-scale breakage: tens of thousands of failed requests a day — the product is effectively down for this persona."
+        },
+        {
+          "year": 3,
+          "date": "2029-12-07",
+          "users": 24604,
+          "requests_per_day": 2657205,
+          "failure_probability": 0.0296,
+          "failed_requests_per_day": 78667,
+          "impact": "Outage-scale breakage: tens of thousands of failed requests a day — the product is effectively down for this persona."
+        },
+        {
+          "year": 5,
+          "date": "2031-12-07",
+          "users": 44840,
+          "requests_per_day": 4842756,
+          "failure_probability": 0.0293,
+          "failed_requests_per_day": 141815,
+          "impact": "Outage-scale breakage: tens of thousands of failed requests a day — the product is effectively down for this persona."
+        }
+      ]
+    },
+    {
+      "id": "power_user",
+      "name": "Power user (heavy daily use)",
+      "share_of_traffic": 0.35,
+      "pattern": "Uses the product every day, many requests, relies on it working.",
+      "breaks_first": "Load saturation and unpatched runtimes: errors and latency grow as traffic passes capacity on an unsupported stack.",
+      "years": [
+        {
+          "year": 1,
+          "date": "2027-12-07",
+          "users": 13500,
+          "requests_per_day": 2041200,
+          "failure_probability": 0.022,
+          "failed_requests_per_day": 44892,
+          "impact": "Outage-scale breakage: tens of thousands of failed requests a day — the product is effectively down for this persona."
+        },
+        {
+          "year": 2,
+          "date": "2028-12-07",
+          "users": 18225,
+          "requests_per_day": 2755620,
+          "failure_probability": 0.0217,
+          "failed_requests_per_day": 59913,
+          "impact": "Outage-scale breakage: tens of thousands of failed requests a day — the product is effectively down for this persona."
+        },
+        {
+          "year": 3,
+          "date": "2029-12-07",
+          "users": 24604,
+          "requests_per_day": 3720087,
+          "failure_probability": 0.0334,
+          "failed_requests_per_day": 124368,
+          "impact": "Outage-scale breakage: tens of thousands of failed requests a day — the product is effectively down for this persona."
+        },
+        {
+          "year": 5,
+          "date": "2031-12-07",
+          "users": 44840,
+          "requests_per_day": 6779859,
+          "failure_probability": 0.0284,
+          "failed_requests_per_day": 192813,
+          "impact": "Outage-scale breakage: tens of thousands of failed requests a day — the product is effectively down for this persona."
+        }
+      ]
+    },
+    {
+      "id": "integrator",
+      "name": "Integrator / API consumer",
+      "share_of_traffic": 0.25,
+      "pattern": "Calls the API from their own system, pins a client version, runs CI against it.",
+      "breaks_first": "Expired Actions / runners: CI breaks first — workflows fail on a removed runtime, releases stop shipping.",
+      "years": [
+        {
+          "year": 1,
+          "date": "2027-12-07",
+          "users": 13500,
+          "requests_per_day": 1458000,
+          "failure_probability": 0.0207,
+          "failed_requests_per_day": 30140,
+          "impact": "Outage-scale breakage: tens of thousands of failed requests a day — the product is effectively down for this persona."
+        },
+        {
+          "year": 2,
+          "date": "2028-12-07",
+          "users": 18225,
+          "requests_per_day": 1968300,
+          "failure_probability": 0.019,
+          "failed_requests_per_day": 37447,
+          "impact": "Outage-scale breakage: tens of thousands of failed requests a day — the product is effectively down for this persona."
+        },
+        {
+          "year": 3,
+          "date": "2029-12-07",
+          "users": 24604,
+          "requests_per_day": 2657205,
+          "failure_probability": 0.0293,
+          "failed_requests_per_day": 77738,
+          "impact": "Outage-scale breakage: tens of thousands of failed requests a day — the product is effectively down for this persona."
+        },
+        {
+          "year": 5,
+          "date": "2031-12-07",
+          "users": 44840,
+          "requests_per_day": 4842756,
+          "failure_probability": 0.031,
+          "failed_requests_per_day": 150286,
+          "impact": "Outage-scale breakage: tens of thousands of failed requests a day — the product is effectively down for this persona."
+        }
+      ]
+    },
+    {
+      "id": "admin",
+      "name": "Admin / operator",
+      "share_of_traffic": 0.15,
+      "pattern": "Deploys, patches, watches the dashboards, gets paged.",
+      "breaks_first": "Unpatched security windows: every expired runtime is an incident waiting for a CVE, and the migration becomes an emergency instead of a plan.",
+      "years": [
+        {
+          "year": 1,
+          "date": "2027-12-07",
+          "users": 13500,
+          "requests_per_day": 874800,
+          "failure_probability": 0.019,
+          "failed_requests_per_day": 16631,
+          "impact": "Outage-scale breakage: tens of thousands of failed requests a day — the product is effectively down for this persona."
+        },
+        {
+          "year": 2,
+          "date": "2028-12-07",
+          "users": 18225,
+          "requests_per_day": 1180980,
+          "failure_probability": 0.0197,
+          "failed_requests_per_day": 23307,
+          "impact": "Outage-scale breakage: tens of thousands of failed requests a day — the product is effectively down for this persona."
+        },
+        {
+          "year": 3,
+          "date": "2029-12-07",
+          "users": 24604,
+          "requests_per_day": 1594323,
+          "failure_probability": 0.0319,
+          "failed_requests_per_day": 50906,
+          "impact": "Outage-scale breakage: tens of thousands of failed requests a day — the product is effectively down for this persona."
+        },
+        {
+          "year": 5,
+          "date": "2031-12-07",
+          "users": 44840,
+          "requests_per_day": 2905654,
+          "failure_probability": 0.0313,
+          "failed_requests_per_day": 90885,
+          "impact": "Outage-scale breakage: tens of thousands of failed requests a day — the product is effectively down for this persona."
+        }
+      ]
+    }
+  ],
+  "costs": {
+    "on_time": {
+      "hours": 18,
+      "usd": 900.0
+    },
+    "late_by_year": [
+      {
+        "year": 1,
+        "date": "2027-12-07",
+        "migration_hours": 18.8,
+        "expected_incidents": 0.05,
+        "incident_hours": 1.2,
+        "total_hours": 20.0,
+        "usd": 1000.0,
+        "vs_on_time": 1.11
+      },
+      {
+        "year": 2,
+        "date": "2028-12-07",
+        "migration_hours": 27.7,
+        "expected_incidents": 0.55,
+        "incident_hours": 13.2,
+        "total_hours": 40.9,
+        "usd": 2045.0,
+        "vs_on_time": 2.27
+      },
+      {
+        "year": 3,
+        "date": "2029-12-07",
+        "migration_hours": 44.2,
+        "expected_incidents": 1.31,
+        "incident_hours": 31.5,
+        "total_hours": 75.6,
+        "usd": 3780.0,
+        "vs_on_time": 4.2
+      },
+      {
+        "year": 5,
+        "date": "2031-12-07",
+        "migration_hours": 79.7,
+        "expected_incidents": 3.31,
+        "incident_hours": 79.4,
+        "total_hours": 159.1,
+        "usd": 7955.0,
+        "vs_on_time": 8.84
+      }
+    ]
+  },
+  "migration_plan": [
+    {
+      "step": 1,
+      "item": "Python 3.11",
+      "deadline": "2027-10-31",
+      "first_break_date": "2027-10-31",
+      "first_break_dimension": "time",
+      "first_break_users": 13093,
+      "action": "Upgrade to Python 3.13 (EOL 2029-10-31) or newer before 2027-10-31."
+    },
+    {
+      "step": 2,
+      "item": "GitHub runner ubuntu-24.04",
+      "deadline": "2029-05-31",
+      "first_break_date": "2029-05-31",
+      "first_break_dimension": "time",
+      "first_break_users": 21052,
+      "action": "Check docs.github.com for the runner image retirement schedule."
+    }
+  ],
+  "assumptions": [
+    "REAL DATA: every EOL / retirement date comes from the embedded table (endoflife.date and vendor lifecycle pages, cited in SOURCES.md). Items with no known date are listed under 'cannot_project' — their dates were not guessed, and no break threshold is computed for them.",
+    "PROJECTION: users grow 35%/year from 10,000 users; traffic grows at the same rate from 50.0 rps (rps(t) = rps0 * (1+growth)^t). Data grows 50%/year from 20.0 GB.",
+    "PROJECTION: one as-is stack sustains 1000.0 rps before scale-out is required (load-test assumption — override with --mega-rps-capacity). Scaling an EOL runtime means running more unpatched instances, so the safe ceiling is the current capacity.",
+    "PROJECTION: storage needs a tier migration at 500.0 GB (--mega-data-cap-gb); CI sustains {params.ci_capacity} builds/day from 20.0 today, growing with users (--mega-ci-capacity).",
+    "MODEL: failure probability per request = min(0.5, 0.001 + 0.02 per expired runtime + 0.01 per expired action/runner). Not measured — a model. Seeded RNG jitters it +/-10% per persona-year (seed 42); same seed reproduces the same numbers.",
+    "MODEL: migration costs runtime 16h, base-image 4h, action 2h, runner 2h, dependency 8h on time; late multiplier 1.0x on time, 1.5x one year late, 2.5x two years late (+1.0x/year after); 0.5 incidents/year per expired item at 24 engineer-hours each; $50.0/hour.",
+    "PROJECTION: beyond the last known EOL date in the table, no future release cycle is assumed. A runtime that is 'OK' today can still gain an EOL date later — the table only knows what vendors published."
+  ]
+}
