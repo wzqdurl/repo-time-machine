@@ -134,6 +134,93 @@ sources it cites for them:
 
 ## Live refresh
 
-At runtime the tool tries `https://endoflife.date/api/{nodejs,python,go,ubuntu,ruby}.json`
+At runtime the tool tries `https://endoflife.date/api/{nodejs,python,go,ubuntu,ruby,oracle-jdk,dotnetcore,postgresql,mysql,redis,nginx}.json`
 with a 5-second timeout. Any failure falls back silently to this
 embedded table. `--offline` skips the fetch.
+
+## OSV.dev — real vulnerabilities (v6)
+
+- Source: https://api.osv.dev/v1/querybatch (batched, POST) and
+  https://api.osv.dev/v1/vulns/{id} (full record: severity,
+  summary, affected ranges, fixed version). Free, no key.
+  Verified live 2026-12-07: lodash 4.17.20 → CVE-2020-8203 family
+  (fixed 4.17.21), express 4.17.1 → CVE-2024-43796 (fixed 4.20.0)
+  and CVE-2024-29041 (fixed 4.19.2), urllib3 1.26.5 → 14 unique
+  CVEs (worst CVE-2025-66471, fixed 2.6.0).
+- Important: querybatch returns minimal vuln objects (id +
+  modified only) — severity, summary and fixed version come from
+  the `/v1/vulns/{id}` detail fetch. The batch already filters by
+  version server-side, so a returned vuln affects the queried
+  version even when ranges are omitted.
+- Severity: the database label when OSV publishes one
+  (`database_specific.severity`: CRITICAL/HIGH/MODERATE/LOW),
+  otherwise a CVSS v3 base score computed from the published vector
+  (standard CVSS 3.1 formula). CVSS v4 vectors are shown but not
+  scored. Some ecosystems (notably Go advisories) publish no
+  severity at all — those CVEs are labelled unknown, never given a
+  made-up rating.
+
+## Java (Oracle JDK)
+
+- Source: https://endoflife.date/api/oracle-jdk.json (fetched 2026-12-07)
+- Dates used:
+  - Java 8 — EOL 2022-03-31
+  - Java 11 — EOL 2023-09-30
+  - Java 17 — EOL 2026-09-30 (LTS)
+  - Java 21 — EOL 2028-09-30 (LTS)
+  - Java 23 — EOL 2025-03-18 (non-LTS)
+  - Java 24 — EOL 2025-09-16 (non-LTS)
+  - Java 25 — EOL 2030-09-30 (LTS)
+
+## .NET
+
+- Source: https://endoflife.date/api/dotnetcore.json (fetched 2026-12-07)
+- Dates used:
+  - .NET 5 — EOL 2022-05-10
+  - .NET 6 — EOL 2024-11-12 (LTS)
+  - .NET 7 — EOL 2024-05-14
+  - .NET 8 — EOL 2026-11-10 (LTS)
+  - .NET 9 — EOL 2026-11-10
+  - .NET 10 — EOL 2028-11-14 (LTS)
+
+## PostgreSQL
+
+- Source: https://endoflife.date/api/postgresql.json (fetched 2026-12-07)
+- Dates used:
+  - PostgreSQL 12 — EOL 2024-11-21
+  - PostgreSQL 13 — EOL 2025-11-13
+  - PostgreSQL 14 — EOL 2026-11-12
+  - PostgreSQL 15 — EOL 2027-11-11
+  - PostgreSQL 16 — EOL 2028-11-09
+  - PostgreSQL 17 — EOL 2029-11-08
+  - PostgreSQL 18 — EOL 2030-11-14
+  - PostgreSQL 19 — EOL 2031-11-19
+
+## MySQL
+
+- Source: https://endoflife.date/api/mysql.json (fetched 2026-12-07)
+- Dates used:
+  - MySQL 8.0 — EOL 2026-04-30
+  - MySQL 8.4 — EOL 2032-04-30 (LTS)
+
+## Redis
+
+- Source: https://endoflife.date/api/redis.json (fetched 2026-12-07)
+- Dates used:
+  - Redis 6.2 — EOL 2027-04-01
+  - Redis 7.0 — EOL 2024-07-29
+  - Redis 7.2 — EOL 2029-12-01
+  - Redis 7.4 — EOL 2029-12-01
+  - Redis 8.0 — EOL 2026-12-01
+  - Redis 8.2 — EOL 2030-09-01
+
+## nginx
+
+- Source: https://endoflife.date/api/nginx.json (fetched 2026-12-07)
+- Dates used (stable branches only):
+  - nginx 1.24 — EOL 2024-04-23
+  - nginx 1.26 — EOL 2025-04-23
+  - nginx 1.28 — EOL 2026-04-14
+- Mainline releases (1.25, 1.27, 1.29) are superseded by the next
+  release and are not listed as stable cycles — they come back as
+  unknown, not guessed.

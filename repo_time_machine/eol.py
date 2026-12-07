@@ -83,6 +83,68 @@ UBUNTU_EOL = {
     "26.04": ("2031-05-29", "Ubuntu 26.04 LTS standard support ends 2031-05-29 (ESM to 2036-04-23 via Ubuntu Pro)."),
 }
 
+JAVA_EOL = {
+    # endoflife.date/api/oracle-jdk.json, fetched 2026-12-07.
+    # Oracle JDK (the reference distribution). Other distributions
+    # (Temurin, Corretto) follow the same upstream EOL for LTS lines.
+    "8": ("2022-03-31", "Oracle JDK 8 ended 2022-03-31."),
+    "11": ("2023-09-30", "Oracle JDK 11 ended 2023-09-30."),
+    "17": ("2026-09-30", "Oracle JDK 17 (LTS) ends 2026-09-30."),
+    "21": ("2028-09-30", "Oracle JDK 21 (LTS) ends 2028-09-30."),
+    "23": ("2025-03-18", "Oracle JDK 23 (non-LTS) ended 2025-03-18."),
+    "24": ("2025-09-16", "Oracle JDK 24 (non-LTS) ended 2025-09-16."),
+    "25": ("2030-09-30", "Oracle JDK 25 (LTS) ends 2030-09-30."),
+}
+
+DOTNET_EOL = {
+    # endoflife.date/api/dotnetcore.json, fetched 2026-12-07.
+    "5": ("2022-05-10", ".NET 5 ended 2022-05-10."),
+    "6": ("2024-11-12", ".NET 6 (LTS) ended 2024-11-12."),
+    "7": ("2024-05-14", ".NET 7 ended 2024-05-14."),
+    "8": ("2026-11-10", ".NET 8 (LTS) ends 2026-11-10."),
+    "9": ("2026-11-10", ".NET 9 ends 2026-11-10."),
+    "10": ("2028-11-14", ".NET 10 (LTS) ends 2028-11-14."),
+}
+
+POSTGRES_EOL = {
+    # endoflife.date/api/postgresql.json, fetched 2026-12-07.
+    # PostgreSQL gives each major 5 years of support.
+    "12": ("2024-11-21", "PostgreSQL 12 ended 2024-11-21."),
+    "13": ("2025-11-13", "PostgreSQL 13 ended 2025-11-13."),
+    "14": ("2026-11-12", "PostgreSQL 14 ends 2026-11-12."),
+    "15": ("2027-11-11", "PostgreSQL 15 ends 2027-11-11."),
+    "16": ("2028-11-09", "PostgreSQL 16 ends 2028-11-09."),
+    "17": ("2029-11-08", "PostgreSQL 17 ends 2029-11-08."),
+    "18": ("2030-11-14", "PostgreSQL 18 ends 2030-11-14."),
+    "19": ("2031-11-19", "PostgreSQL 19 ends 2031-11-19."),
+}
+
+MYSQL_EOL = {
+    # endoflife.date/api/mysql.json, fetched 2026-12-07.
+    "8.0": ("2026-04-30", "MySQL 8.0 ends 2026-04-30."),
+    "8.4": ("2032-04-30", "MySQL 8.4 (LTS) ends 2032-04-30."),
+}
+
+REDIS_EOL = {
+    # endoflife.date/api/redis.json, fetched 2026-12-07.
+    "6.2": ("2027-04-01", "Redis 6.2 ends 2027-04-01."),
+    "7.0": ("2024-07-29", "Redis 7.0 ended 2024-07-29."),
+    "7.2": ("2029-12-01", "Redis 7.2 ends 2029-12-01."),
+    "7.4": ("2029-12-01", "Redis 7.4 ends 2029-12-01."),
+    "8.0": ("2026-12-01", "Redis 8.0 ends 2026-12-01."),
+    "8.2": ("2030-09-01", "Redis 8.2 ends 2030-09-01."),
+}
+
+NGINX_EOL = {
+    # endoflife.date/api/nginx.json, fetched 2026-12-07.
+    # Stable branches only. Mainline releases (1.25, 1.27, 1.29)
+    # are superseded by the next release, so they are not listed
+    # as stable cycles — they come back as unknown, not guessed.
+    "1.24": ("2024-04-23", "nginx 1.24 (stable) ended 2024-04-23."),
+    "1.26": ("2025-04-23", "nginx 1.26 (stable) ended 2025-04-23."),
+    "1.28": ("2026-04-14", "nginx 1.28 (stable) ends 2026-04-14."),
+}
+
 # GitHub Actions / runner retirements.
 # These are *retirement* dates (the runtime is removed from runners),
 # not vendor EOL dates. Sources: GitHub changelog 2023-09-22 and
@@ -173,6 +235,12 @@ TABLES = {
     "go": GO_EOL,
     "ubuntu": UBUNTU_EOL,
     "ruby": RUBY_EOL,
+    "java": JAVA_EOL,
+    "dotnet": DOTNET_EOL,
+    "postgres": POSTGRES_EOL,
+    "mysql": MYSQL_EOL,
+    "redis": REDIS_EOL,
+    "nginx": NGINX_EOL,
 }
 
 
@@ -234,13 +302,18 @@ def live_fetch(product, timeout=5):
         return None
 
 
-def refresh_from_live(products=("nodejs", "python", "go", "ubuntu", "ruby"), timeout=5):
+def refresh_from_live(products=("nodejs", "python", "go", "ubuntu", "ruby",
+                                "oracle-jdk", "dotnetcore", "postgresql",
+                                "mysql", "redis", "nginx"), timeout=5):
     """Fetch live tables and merge them over the embedded ones.
 
     Returns a dict {product: {cycle: (date, note, known)}}. On any
     failure for a product, the embedded table for that product is used.
     """
-    mapping = {"nodejs": "node", "python": "python", "go": "go", "ubuntu": "ubuntu", "ruby": "ruby"}
+    mapping = {"nodejs": "node", "python": "python", "go": "go",
+               "ubuntu": "ubuntu", "ruby": "ruby", "oracle-jdk": "java",
+               "dotnetcore": "dotnet", "postgresql": "postgres",
+               "mysql": "mysql", "redis": "redis", "nginx": "nginx"}
     merged = {}
     for api_name in products:
         product = mapping[api_name]

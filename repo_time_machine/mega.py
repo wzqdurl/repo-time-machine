@@ -33,10 +33,15 @@ Two independent break dimensions, each with a documented formula
 
 Failure probability (a MODEL, labelled as one in the report):
   p_fail(t) = min(0.5, 0.001 + 0.02 * expired_runtimes(t)
-                        + 0.01 * expired_actions(t))
+                        + 0.01 * expired_actions(t)
+                        + 0.04 * critical_cves + 0.02 * high_cves
+                        + 0.005 * medium_cves + 0.005 * unknown_cves)
   i.e. a small baseline plus a step up for every expired runtime or
-  action. A seeded RNG jitters it +/-10% per persona-year so the
-  simulation is reproducible with --seed.
+  action — and a bigger step for every open CVE (real OSV data, not
+  a guess: a critical CVE weighs twice an expired runtime). CVE
+  counts are fixed at scan time (they do not expire, they stay open
+  until the dependency is upgraded). A seeded RNG jitters it +/-10%
+  per persona-year so the simulation is reproducible with --seed.
 
 Cost model (also a model, with its rates in the report): migration
 hours by kind, a late multiplier that grows with years expired at
@@ -55,7 +60,7 @@ from datetime import date, timedelta
 
 from .report import display_name, risk_for
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 
 HORIZONS = (1, 2, 3, 5)
 
@@ -176,9 +181,16 @@ def _months(days):
     return round(days / 30.44, 1)
 
 
-def _failure_probability(expired_runtimes, expired_actions):
-    """Model: baseline + a step per expired runtime / action. Capped."""
-    return min(0.5, 0.001 + 0.02 * expired_runtimes + 0.01 * expired_actions)
+def _failure_probability(expired_runtimes, expired_actions,
+                         critical_cves=0, high_cves=0, medium_cves=0, unknown_cves=0):
+    """Model: baseline + a step per expired runtime / action, plus a
+    bigger step per open CVE (real OSV data: a critical CVE weighs
+    twice an expired runtime). Unrated CVEs (no severity published,
+    common for Go advisories) count as medium — the hole is real,
+    only its rating is missing. Capped."""
+    return min(0.5, 0.001 + 0.02 * expired_runtimes + 0.01 * expired_actions
+               + 0.04 * critical_cves + 0.02 * high_cves + 0.005 * medium_cves
+               + 0.005 * unknown_cves)
 
 
 def _late_multiplier(years_expired):
@@ -227,9 +239,28 @@ def _load_break(finding, params):
     return None, None
 
 
-def run_mega_audit(findings, as_of, params, target_label=""):
-    """Run the full mega audit. Returns a JSON-serialisable dict."""
+def _vuln_totals_from_findings(findings):
+    """Open-CVE counts from the OSV data attached to findings."""
+    totals = {"total": 0, "critical": 0, "high": 0, "medium": 0, "low": 0, "unknown": 0}
+    for finding in findings:
+        for vuln in getattr(finding, "vulns", []) or []:
+            totals["total"] += 1
+            totals[vuln.get("severity", "unknown")] = totals.get(vuln.get("severity", "unknown"), 0) + 1
+    return totals
+
+
+def run_mega_audit(findings, as_of, params, target_label="", vuln_totals=None):
+    """Run the full mega audit. Returns a JSON-serialisable dict.
+
+    vuln_totals: open-CVE counts by severity (from OSV). When None,
+    they are counted from the findings' attached OSV data.
+    """
     params.validate()
+    if vuln_totals is None:
+        vuln_totals = _vuln_totals_from_findings(findings)
+    # summarize_osv() calls the count "vulns_total"; normalise it.
+    vuln_totals = dict(vuln_totals)
+    vuln_totals.setdefault("total", vuln_totals.get("vulns_total", 0))
     horizons = [y for y in HORIZONS if y <= params.years]
     if params.years not in horizons:
         horizons.append(params.years)
@@ -252,7 +283,11 @@ def run_mega_audit(findings, as_of, params, target_label=""):
         expired_runtimes = sum(1 for f in expired if f.kind in ("runtime", "base-image"))
         expired_actions = sum(1 for f in expired if f.kind in ("action", "runner"))
         unpatched_days = sum(max(0, (horizon_date - f.eol).days) for f in expired)
-        p_fail = _failure_probability(expired_runtimes, expired_actions)
+        p_fail = _failure_probability(expired_runtimes, expired_actions,
+                                      vuln_totals.get("critical", 0),
+                                      vuln_totals.get("high", 0),
+                                      vuln_totals.get("medium", 0),
+                                      vuln_totals.get("unknown", 0))
         timeline.append({
             "year": year,
             "date": horizon_date.isoformat(),
@@ -263,6 +298,8 @@ def run_mega_audit(findings, as_of, params, target_label=""):
             "expired_already_before": len(already),
             "newly_expired": [display_name(f) for f in newly],
             "unpatched_days_total": unpatched_days,
+            "open_cves": vuln_totals.get("total", 0),
+            "critical_cves": vuln_totals.get("critical", 0),
             "failure_probability_per_request": round(p_fail, 4),
             "rps_saturated": rps_y >= params.rps_capacity,
             "data_cap_reached": data_y >= params.data_cap_gb,
@@ -278,17 +315,29 @@ def run_mega_audit(findings, as_of, params, target_label=""):
     for finding in sorted(dated, key=lambda f: f.eol):
         key = _break_group_key(finding)
         if key not in grouped:
-            grouped[key] = {"finding": finding, "sources": []}
+            grouped[key] = {"finding": finding, "sources": [], "vulns": []}
             group_order.append(key)
         group = grouped[key]
         if finding.kind == "runtime":
             group["finding"] = finding
+        group["vulns"].extend(getattr(finding, "vulns", []) or [])
         if finding.source not in group["sources"]:
             group["sources"].append(finding.source)
     break_table = []
     for key in group_order:
         finding = grouped[key]["finding"]
         sources = ", ".join(grouped[key]["sources"])
+        group_vulns = grouped[key]["vulns"]
+        cve_counts = {}
+        worst = None
+        fix_versions = []
+        for vuln in group_vulns:
+            cve_counts[vuln["severity"]] = cve_counts.get(vuln["severity"], 0) + 1
+            order = {"critical": 0, "high": 1, "medium": 2, "low": 3, "unknown": 4}
+            if worst is None or order.get(vuln["severity"], 4) < order.get(worst, 4):
+                worst = vuln["severity"]
+            if vuln.get("fixed_version"):
+                fix_versions.append(vuln["fixed_version"])
         days_to_break = (finding.eol - as_of).days
         users_load, rps_load = _load_break(finding, params)
         load_years = _years_to_reach_users(users_load, params) if users_load else None
@@ -316,6 +365,9 @@ def run_mega_audit(findings, as_of, params, target_label=""):
             "kind": finding.kind,
             "source": sources,
             "eol": finding.eol.isoformat(),
+            "cves": {"total": len(group_vulns), "by_severity": cve_counts,
+                     "worst_severity": worst,
+                     "fixed_in": sorted(set(fix_versions)) if fix_versions else []},
             "time_break_days": days_to_break,
             "time_break_months": _months(days_to_break),
             "time_break": ("already broken" if days_to_break < 0
@@ -417,7 +469,11 @@ def run_mega_audit(findings, as_of, params, target_label=""):
             expired = [f for f in dated if f.eol <= horizon_date]
             expired_runtimes = sum(1 for f in expired if f.kind in ("runtime", "base-image"))
             expired_actions = sum(1 for f in expired if f.kind in ("action", "runner"))
-            p_fail = _failure_probability(expired_runtimes, expired_actions)
+            p_fail = _failure_probability(expired_runtimes, expired_actions,
+                                          vuln_totals.get("critical", 0),
+                                          vuln_totals.get("high", 0),
+                                          vuln_totals.get("medium", 0),
+                                          vuln_totals.get("unknown", 0))
             jitter = 1.0 + rng.uniform(-0.1, 0.1)  # seeded: reproducible
             p_fail_j = min(0.5, p_fail * jitter)
             rps_y = params.rps * (1 + params.growth) ** year
@@ -514,6 +570,14 @@ def run_mega_audit(findings, as_of, params, target_label=""):
         "expired runtime + 0.01 per expired action/runner). Not measured — "
         "a model. Seeded RNG jitters it +/-10% per persona-year (seed "
         f"{params.seed}); same seed reproduces the same numbers.",
+        "REAL DATA: open CVEs come from OSV.dev for dependencies with an "
+        "exact version. They weigh on the failure probability: +0.04 per "
+        "critical CVE, +0.02 per high CVE, +0.005 per medium CVE, +0.005 "
+        "per unrated CVE (no severity published, common for Go "
+        "advisories — the hole is real, only its rating is missing). A "
+        "critical CVE weighs twice an expired runtime, because it is a "
+        "known hole today, not a future date. CVE counts stay open until "
+        "the dependency is upgraded; no CVE is ever assumed fixed.",
         "MODEL: migration costs " + ", ".join(
             f"{k} {v}h" for k, v in MIGRATION_HOURS.items()) +
         " on time; late multiplier 1.0x on time, 1.5x one year late, 2.5x "
@@ -547,6 +611,7 @@ def run_mega_audit(findings, as_of, params, target_label=""):
         "timeline": timeline,
         "break_table": break_table,
         "first_break": first_break,
+        "vulnerabilities": vuln_totals,
         "cannot_project": [
             {"item": display_name(f), "kind": f.kind, "source": f.source,
              "reason": "No EOL date known — verify upstream; no time or load "
@@ -584,6 +649,13 @@ def render_mega_markdown(audit):
     fb = audit["first_break"]
     L.append("## First break point — the system breaks here first")
     L.append("")
+    vulns = audit.get("vulnerabilities") or {}
+    if vulns.get("total"):
+        L.append(f"Open CVEs (OSV.dev): **{vulns['total']}** "
+                 f"({vulns.get('critical', 0)} critical, {vulns.get('high', 0)} high, "
+                 f"{vulns.get('medium', 0)} medium) — they weigh on the failure "
+                 "probability below; see Assumptions for the weights.")
+        L.append("")
     if fb:
         L.append(f"**{fb['item']}** breaks first — on the **{fb['dimension']}** dimension — "
                  f"on **{fb['date']}** ({fb['days_from_now']} days from now, "
@@ -599,18 +671,23 @@ def render_mega_markdown(audit):
     L.append("")
     L.append("Time break = the real EOL / retirement date. Load break = the user "
              "count at which the component's capacity ceiling is hit (see "
-             "Assumptions for the formula). First break = whichever comes first.")
+             "Assumptions for the formula). First break = whichever comes first. "
+             "CVEs = open vulnerabilities from OSV.dev on that item (0 when the "
+             "item has no checked dependency).")
     L.append("")
-    L.append("| Item | Time break | Load break | First break |")
-    L.append("| --- | --- | --- | --- |")
+    L.append("| Item | Time break | Load break | First break | Open CVEs |")
+    L.append("| --- | --- | --- | --- | --- |")
     for row in audit["break_table"]:
         load = (row["load_break"] if row["load_break_users"] is not None
                 else "—")
         first = (f"{row['first_break']} — {row['first_break_date']} "
                  f"({row['first_break_days_from_now']} days, "
                  f"{row['first_break_users']:,} users / {row['first_break_rps']} rps)")
+        cves = row.get("cves") or {}
+        cve_txt = (f"{cves.get('total', 0)}"
+                   + (f" (worst {cves['worst_severity']})" if cves.get("worst_severity") else ""))
         L.append(f"| {row['item']} | {row['time_break']} (EOL {row['eol']}) | "
-                 f"{load} | {first} |")
+                 f"{load} | {first} | {cve_txt} |")
     L.append("")
     if audit["cannot_project"]:
         L.append("### Cannot project — no EOL date known")
@@ -690,9 +767,11 @@ def render_mega_markdown(audit):
     on_time = audit["costs"]["on_time"]
     L.append(f"- **On time: {on_time['hours']} engineer-hours (${on_time['usd']:,}).**")
     for late in audit["costs"]["late_by_year"]:
+        vs = (f"{late['vs_on_time']}x on-time cost"
+              if late['vs_on_time'] is not None else "no dated items to migrate")
         L.append(f"- **Migrate at +{late['year']} years ({late['date']}): "
-                 f"{late['total_hours']}h (${late['usd']:,}) — {late['vs_on_time']}x on-time "
-                 f"cost** ({late['migration_hours']}h migration + "
+                 f"{late['total_hours']}h (${late['usd']:,}) — {vs}** "
+                 f"({late['migration_hours']}h migration + "
                  f"{late['incident_hours']}h from ~{late['expected_incidents']} expected incidents).")
     L.append("")
 
@@ -720,6 +799,11 @@ def render_mega_console(audit):
     lines = []
     fb = audit["first_break"]
     lines.append("MEGA AUDIT — first break point:")
+    vulns = audit.get("vulnerabilities") or {}
+    if vulns.get("total"):
+        lines.append(f"  Open CVEs (OSV.dev): {vulns['total']} "
+                     f"({vulns.get('critical', 0)} critical, {vulns.get('high', 0)} high, "
+                     f"{vulns.get('medium', 0)} medium) — factored into failure probability.")
     if fb:
         lines.append(f"  {fb['item']} breaks FIRST — {fb['dimension']} — on {fb['date']} "
                      f"({fb['days_from_now']} days, ~{fb['months_from_now']} months), "
@@ -756,5 +840,7 @@ def render_mega_console(audit):
     lines.append("")
     lines.append(f"Cost on time: {on_time['hours']}h (${on_time['usd']:,})"
                  + (f" — waiting +{last['year']}y costs {last['total_hours']}h "
-                    f"(${last['usd']:,}, {last['vs_on_time']}x)" if last else ""))
+                    f"(${last['usd']:,}, {last['vs_on_time']}x)" if last and last['vs_on_time'] is not None else
+                    (f" — waiting +{last['year']}y costs {last['total_hours']}h "
+                     f"(${last['usd']:,})" if last else "")))
     return "\n".join(lines)

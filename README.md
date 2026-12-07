@@ -40,9 +40,16 @@ It also refuses to guess. If an EOL date is not in the embedded table and cannot
 | Python | `pyproject.toml` requires-python, `.python-version`, `Dockerfile` `FROM python:*` |
 | Go | `go.mod`, `Dockerfile` `FROM golang:*` |
 | Ruby | `.ruby-version`, `Gemfile` `ruby "..."`, `Dockerfile` `FROM ruby:*` |
-| Base images | `Dockerfile` `FROM` lines (node, python, golang, ruby, ubuntu; anything else is reported as unknown) |
+| Java | `.java-version`, `pom.xml` java.version, `Dockerfile` `FROM eclipse-temurin:*` / `openjdk:*` / `maven:*` |
+| .NET | `Dockerfile` `FROM mcr.microsoft.com/dotnet/*:*` |
+| PostgreSQL | `Dockerfile` `FROM postgres:*`, compose `image: postgres:*` |
+| MySQL | `Dockerfile` `FROM mysql:*`, compose `image: mysql:*` |
+| Redis | `Dockerfile` `FROM redis:*`, compose `image: redis:*` |
+| nginx | `Dockerfile` `FROM nginx:*`, compose `image: nginx:*` (stable branches only; mainline is reported unknown, not guessed) |
+| Base images | `Dockerfile` `FROM` lines (node, python, golang, ruby, ubuntu, java, dotnet, postgres, mysql, redis, nginx; anything else is reported as unknown) |
 | GitHub Actions | `.github/workflows/*.yml` — `uses:` pins and `runs-on:` labels |
-| Dependencies | `package.json`, `requirements.txt`, `pyproject.toml`, `go.mod`, `Gemfile` — listed with their pinned spec; individual packages have no EOL date tracked, so they are reported as unknown rather than invented |
+| Dependencies | `package.json`, `requirements.txt`, `pyproject.toml`, `go.mod`, `Gemfile` — listed with their pinned spec; individual packages have no EOL date tracked, so they are reported as unknown rather than invented. **Lockfiles** (`package-lock.json`, `Pipfile.lock`, `poetry.lock`, `Gemfile.lock`, `go.sum`) resolve the exact installed version, including transitive dependencies. |
+| Vulnerabilities | OSV.dev (`api.osv.dev`, no key): every dependency with an exact pinned or locked version is checked for real CVEs — CVE/GHSA id, severity (database label or CVSS v3 score), and the version that fixes it. Ranges are never treated as versions. `--offline` skips it. |
 
 ## Install
 
@@ -340,6 +347,67 @@ late multiplier and incident model spelled out), a migration plan
 ordered by first break, and an **Assumptions** section that labels
 every number as real data, projection or model.
 
+## v6 — real vulnerabilities via OSV, lockfiles, deeper EOL
+
+v5's simulation was honest about one thing: on a real repo like
+Express, 65 of 66 items were "unknown EOL", because individual
+packages have no EOL dates. v6 makes those unknowns useful instead
+of pretending they have dates.
+
+### OSV.dev — CVEs, not guesses
+
+Every dependency with an **exact** version (pinned in the manifest
+or resolved from a lockfile) is checked against
+[OSV.dev](https://api.osv.dev) — free, no key, batched, cached for
+7 days. Each open vulnerability comes with its CVE/GHSA id, severity
+(database label, or a CVSS v3 base score computed from the published
+vector), and the version that fixes it. Ranges (`^4.17.1`, `>=1.2`)
+are never treated as versions: the report says "not pinned, cannot
+check". `--offline` skips the check entirely; a network failure
+never breaks the scan.
+
+Real output, on a kitchen-sink demo (`examples/v6-demo/`, Node 18 +
+Python 3.9 + Java 17 + Postgres 14 + Redis 7.0 + nginx 1.26, with
+lodash 4.17.20, express 4.17.1 and urllib3 1.26.5 pinned):
+
+```
+11 items: 7 expired, 0 high, 0 soon, 0 ok, 4 unknown EOL
+
+Vulnerabilities (OSV.dev): 4 packages checked, 3 vulnerable, 20 open CVEs (0 critical, 7 high, 6 medium)
+  express 4.17.1: 2 CVE(s), worst CVE-2024-29041 [medium] - fixed in 4.19.2
+  lodash 4.17.20: 4 CVE(s), worst CVE-2021-23337 [high] - fixed in 4.17.21
+  urllib3 1.26.5: 14 CVE(s), worst CVE-2025-66471 [high] - fixed in 2.6.0
+```
+
+### Lockfiles — exact installed versions
+
+`package-lock.json`, `Pipfile.lock`, `poetry.lock`, `Gemfile.lock`
+and `go.sum` are read, so the scan checks what is actually
+installed — including transitive dependencies the manifests never
+mention. On gin's real repo that turned 48 items into 52, all 36
+exact-version modules checked, 8 open CVEs found. On axios's
+lockfile (644 exact packages) 500 were checked in one run and 1 CVE
+found (`minimatch` 11.0.9 → CVE-2026-141514, fixed in 11.0.10); the
+other 144 are reported as capped, not silently skipped.
+
+### Six more EOL ecosystems
+
+Java (Oracle JDK), .NET, PostgreSQL, MySQL, Redis and nginx, with
+dates verified live against endoflife.date on 2026-12-07 and cited
+in `SOURCES.md`. Detected from Dockerfiles, compose files, `pom.xml`
+and `.java-version`. nginx covers stable branches only — mainline
+releases are reported unknown, not guessed.
+
+### The mega audit now runs on real CVE data
+
+The failure probability is no longer driven only by expired
+runtimes: every open CVE weighs on it (+0.04 critical, +0.02 high,
++0.005 medium, +0.005 unrated — unrated is common for Go
+advisories, where OSV publishes no severity). On gin, which has
+zero expired items, the failure probability went from 0.001 to
+0.041 on CVE weight alone. The report's Assumptions section says
+exactly which numbers are real data and which are model.
+
 ## Risk levels
 
 | Risk | Meaning |
@@ -363,7 +431,9 @@ See [`examples/`](examples/) for a Markdown and an HTML report generated from re
 
 ## Known limitations
 
-- Individual npm / PyPI / Go module / Ruby gem versions have no EOL dates in this tool — they are listed, not dated, and never auto-fixed.
+- Individual npm / PyPI / Go module / Ruby gem versions have no EOL dates in this tool — they are listed, not dated, and never auto-fixed. What v6 adds is the real vulnerability check (OSV.dev) for exact versions, so an unknown-EOL package can still be judged by its open CVEs.
+- OSV checks at most 500 exact-version packages per run; beyond that the rest are reported as capped, not checked. Ranges are never checked — only pinned or locked versions. Go advisories often publish no severity, so those CVEs count as unrated (weighted as medium in the mega audit, and labelled unknown in reports). OSV needs the network; `--offline` skips it.
+- Java, .NET, PostgreSQL, MySQL, Redis and nginx are detected but never auto-fixed by `--fix` (same rule as Go/Ruby: the upgrade target is reported, not applied).
 - Go runtimes are never auto-fixed: the target (1.26 vs 1.27) is ambiguous, so `--fix` leaves them alone.
 - Ruby runtimes are never auto-fixed: a major-version jump in a Gemfile can break an app, so `--fix` leaves them alone and reports the target instead.
 - `--fix` only fixes dated items that already broke or break within 365 days. A `requires-python` range with an upper bound is left alone.

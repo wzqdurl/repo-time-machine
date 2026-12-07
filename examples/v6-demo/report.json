@@ -1,0 +1,389 @@
+{
+  "tool": "repo-time-machine",
+  "version": "0.6.0",
+  "target": "/tmp/kitchen-sink",
+  "as_of": "2026-12-07",
+  "osv": {
+    "packages_checked": 4,
+    "packages_vulnerable": 3,
+    "packages_unavailable": 0,
+    "packages_capped": 0,
+    "packages_not_pinned": 0,
+    "vulns_total": 20,
+    "critical": 0,
+    "high": 7,
+    "medium": 6,
+    "low": 1,
+    "unknown": 6
+  },
+  "summary": {
+    "total": 11,
+    "expired": 7,
+    "high": 0,
+    "soon": 0,
+    "ok": 0,
+    "unknown": 4,
+    "dated": 7
+  },
+  "migration_order": [
+    "redis:7.0-alpine",
+    "nginx:1.26-alpine",
+    "Node.js 18",
+    "Python 3.9",
+    "Java 17",
+    "postgres:14"
+  ],
+  "findings": [
+    {
+      "kind": "base-image",
+      "name": "redis:7.0-alpine",
+      "current": "7.0",
+      "source": "docker-compose.yml",
+      "eol": "2024-07-29",
+      "eol_known": true,
+      "days_left": -861,
+      "risk": "expired",
+      "action": "Upgrade to Redis 8.2 (until 2030-09-01) before 2024-07-29.",
+      "note": "Live from endoflife.date: redis 7.0 EOL 2024-07-29.",
+      "extra": "image redis:7.0-alpine",
+      "ecosystem": "",
+      "exact_version": "",
+      "vuln_status": "",
+      "vulnerabilities": []
+    },
+    {
+      "kind": "base-image",
+      "name": "nginx:1.26-alpine",
+      "current": "1.26",
+      "source": "docker-compose.yml",
+      "eol": "2025-04-23",
+      "eol_known": true,
+      "days_left": -593,
+      "risk": "expired",
+      "action": "Upgrade to nginx 1.28 (stable until 2026-04-14) or newer before 2025-04-23.",
+      "note": "Live from endoflife.date: nginx 1.26 EOL 2025-04-23.",
+      "extra": "image nginx:1.26-alpine",
+      "ecosystem": "",
+      "exact_version": "",
+      "vuln_status": "",
+      "vulnerabilities": []
+    },
+    {
+      "kind": "runtime",
+      "name": "Node.js 18",
+      "current": "18",
+      "source": "package.json",
+      "eol": "2025-04-30",
+      "eol_known": true,
+      "days_left": -586,
+      "risk": "expired",
+      "action": "Upgrade to Node 24 (LTS until 2028-04-30) or Node 26 before 2025-04-30.",
+      "note": "Live from endoflife.date: nodejs 18 EOL 2025-04-30.",
+      "extra": "engines.node=18",
+      "ecosystem": "",
+      "exact_version": "",
+      "vuln_status": "",
+      "vulnerabilities": []
+    },
+    {
+      "kind": "base-image",
+      "name": "node:18-alpine",
+      "current": "18",
+      "source": "Dockerfile",
+      "eol": "2025-04-30",
+      "eol_known": true,
+      "days_left": -586,
+      "risk": "expired",
+      "action": "Upgrade to Node 24 (LTS until 2028-04-30) or Node 26 before 2025-04-30.",
+      "note": "Live from endoflife.date: nodejs 18 EOL 2025-04-30.",
+      "extra": "FROM node:18-alpine",
+      "ecosystem": "",
+      "exact_version": "",
+      "vuln_status": "",
+      "vulnerabilities": []
+    },
+    {
+      "kind": "runtime",
+      "name": "Python 3.9",
+      "current": "3.9",
+      "source": ".python-version",
+      "eol": "2025-10-31",
+      "eol_known": true,
+      "days_left": -402,
+      "risk": "expired",
+      "action": "Upgrade to Python 3.13 (EOL 2029-10-31) or newer before 2025-10-31.",
+      "note": "Live from endoflife.date: python 3.9 EOL 2025-10-31.",
+      "extra": "",
+      "ecosystem": "",
+      "exact_version": "",
+      "vuln_status": "",
+      "vulnerabilities": []
+    },
+    {
+      "kind": "runtime",
+      "name": "Java 17",
+      "current": "17",
+      "source": "pom.xml",
+      "eol": "2026-09-30",
+      "eol_known": true,
+      "days_left": -68,
+      "risk": "expired",
+      "action": "Upgrade to Java 21 (LTS until 2028-09-30) or Java 25 before 2026-09-30.",
+      "note": "Live from endoflife.date: oracle-jdk 17 EOL 2026-09-30.",
+      "extra": "java 17",
+      "ecosystem": "",
+      "exact_version": "",
+      "vuln_status": "",
+      "vulnerabilities": []
+    },
+    {
+      "kind": "base-image",
+      "name": "postgres:14",
+      "current": "14",
+      "source": "Dockerfile",
+      "eol": "2026-11-12",
+      "eol_known": true,
+      "days_left": -25,
+      "risk": "expired",
+      "action": "Upgrade to PostgreSQL 17 or newer before 2026-11-12.",
+      "note": "Live from endoflife.date: postgresql 14 EOL 2026-11-12.",
+      "extra": "FROM postgres:14",
+      "ecosystem": "",
+      "exact_version": "",
+      "vuln_status": "",
+      "vulnerabilities": []
+    },
+    {
+      "kind": "dependency",
+      "name": "express 4.17.1",
+      "current": "4.17.1",
+      "source": "package-lock.json",
+      "eol": null,
+      "eol_known": false,
+      "days_left": null,
+      "risk": "unknown",
+      "action": "Check the package's changelog / releases for deprecations before your next major upgrade.",
+      "note": "No EOL date is tracked for individual npm packages - check the package's own releases. Vulnerabilities are checked against OSV.dev when the version is exact.",
+      "extra": "locked (exact version from package-lock.json)",
+      "ecosystem": "npm",
+      "exact_version": "4.17.1",
+      "vuln_status": "ok",
+      "vulnerabilities": [
+        {
+          "id": "CVE-2024-29041",
+          "osv_id": "GHSA-rv95-896h-c2vc",
+          "severity": "medium",
+          "cvss_score": 6.1,
+          "summary": "Express.js Open Redirect in malformed URLs",
+          "fixed_version": "4.19.2"
+        },
+        {
+          "id": "CVE-2024-43796",
+          "osv_id": "GHSA-qw6h-vgh9-j6wx",
+          "severity": "low",
+          "cvss_score": 5.0,
+          "summary": "express vulnerable to XSS via response.redirect()",
+          "fixed_version": "4.20.0"
+        }
+      ]
+    },
+    {
+      "kind": "dependency",
+      "name": "lodash 4.17.20",
+      "current": "4.17.20",
+      "source": "package-lock.json",
+      "eol": null,
+      "eol_known": false,
+      "days_left": null,
+      "risk": "unknown",
+      "action": "Check the package's changelog / releases for deprecations before your next major upgrade.",
+      "note": "No EOL date is tracked for individual npm packages - check the package's own releases. Vulnerabilities are checked against OSV.dev when the version is exact.",
+      "extra": "locked (exact version from package-lock.json)",
+      "ecosystem": "npm",
+      "exact_version": "4.17.20",
+      "vuln_status": "ok",
+      "vulnerabilities": [
+        {
+          "id": "CVE-2021-23337",
+          "osv_id": "GHSA-35jh-r3h4-6jhm",
+          "severity": "high",
+          "cvss_score": 7.2,
+          "summary": "Command Injection in lodash",
+          "fixed_version": "4.17.21"
+        },
+        {
+          "id": "CVE-2026-4800",
+          "osv_id": "GHSA-r5fr-rjxr-66jc",
+          "severity": "high",
+          "cvss_score": 8.1,
+          "summary": "lodash vulnerable to Code Injection via `_.template` imports key names",
+          "fixed_version": "4.18.0"
+        },
+        {
+          "id": "CVE-2020-28500",
+          "osv_id": "GHSA-29mw-wpgm-hmr9",
+          "severity": "medium",
+          "cvss_score": 5.3,
+          "summary": "Regular Expression Denial of Service (ReDoS) in lodash",
+          "fixed_version": "4.17.21"
+        },
+        {
+          "id": "GHSA-xxjr-mmjv-4gpg",
+          "osv_id": "GHSA-xxjr-mmjv-4gpg",
+          "severity": "unknown",
+          "cvss_score": null,
+          "summary": "",
+          "fixed_version": null
+        }
+      ]
+    },
+    {
+      "kind": "dependency",
+      "name": "urllib3 ==1.26.5",
+      "current": "==1.26.5",
+      "source": "requirements.txt",
+      "eol": null,
+      "eol_known": false,
+      "days_left": null,
+      "risk": "unknown",
+      "action": "Check the package's changelog / releases for deprecations before your next major upgrade.",
+      "note": "No EOL date is tracked for individual PyPI packages - check the package's own releases. Vulnerabilities are checked against OSV.dev when the version is exact.",
+      "extra": "pip",
+      "ecosystem": "PyPI",
+      "exact_version": "1.26.5",
+      "vuln_status": "ok",
+      "vulnerabilities": [
+        {
+          "id": "CVE-2023-43804",
+          "osv_id": "GHSA-v845-jxx5-vc9f",
+          "severity": "high",
+          "cvss_score": 5.9,
+          "summary": "`Cookie` HTTP header isn't stripped on cross-origin redirects",
+          "fixed_version": "1.26.17"
+        },
+        {
+          "id": "CVE-2025-66418",
+          "osv_id": "GHSA-gm62-xv2j-4w53",
+          "severity": "high",
+          "cvss_score": null,
+          "summary": "urllib3 allows an unbounded number of links in the decompression chain",
+          "fixed_version": "2.6.0"
+        },
+        {
+          "id": "CVE-2025-66471",
+          "osv_id": "GHSA-2xpw-w6gg-jr37",
+          "severity": "high",
+          "cvss_score": null,
+          "summary": "urllib3 streaming API improperly handles highly compressed data",
+          "fixed_version": "2.6.0"
+        },
+        {
+          "id": "CVE-2026-21441",
+          "osv_id": "GHSA-38jv-5279-wg99",
+          "severity": "high",
+          "cvss_score": 7.5,
+          "summary": "Decompression-bomb safeguards bypassed when following HTTP redirects (streaming API)",
+          "fixed_version": "2.6.3"
+        },
+        {
+          "id": "CVE-2026-97689",
+          "osv_id": "GHSA-vxq7-64xx-v4gw",
+          "severity": "high",
+          "cvss_score": null,
+          "summary": "urllib3: HTTPResponse.stream()/read_chunked() buffers an unbounded chunk-size line into memory",
+          "fixed_version": "2.8.0"
+        },
+        {
+          "id": "CVE-2023-45803",
+          "osv_id": "GHSA-g4mx-q9vg-27p4",
+          "severity": "medium",
+          "cvss_score": 4.2,
+          "summary": "urllib3's request body not stripped after redirect from 303 status changes request method to GET",
+          "fixed_version": "1.26.18"
+        },
+        {
+          "id": "CVE-2024-37891",
+          "osv_id": "GHSA-34jh-p97f-mpxf",
+          "severity": "medium",
+          "cvss_score": 4.4,
+          "summary": "urllib3's Proxy-Authorization request header isn't stripped during cross-origin redirects",
+          "fixed_version": "1.26.19"
+        },
+        {
+          "id": "CVE-2025-50181",
+          "osv_id": "GHSA-pq67-6m6q-mj2v",
+          "severity": "medium",
+          "cvss_score": 5.3,
+          "summary": "urllib3 redirects are not disabled when retries are disabled on PoolManager instantiation",
+          "fixed_version": "2.5.0"
+        },
+        {
+          "id": "CVE-2026-44431",
+          "osv_id": "PYSEC-2026-141",
+          "severity": "medium",
+          "cvss_score": 5.3,
+          "summary": "",
+          "fixed_version": "2.7.0"
+        },
+        {
+          "id": "CVE-2026-97687",
+          "osv_id": "PYSEC-2026-4175",
+          "severity": "unknown",
+          "cvss_score": null,
+          "summary": "urllib3: HTTPS proxy TLS configuration may be ignored or overridden",
+          "fixed_version": "2.8.0"
+        },
+        {
+          "id": "GHSA-8988-9cw3-xx77",
+          "osv_id": "GHSA-8988-9cw3-xx77",
+          "severity": "unknown",
+          "cvss_score": null,
+          "summary": "",
+          "fixed_version": null
+        },
+        {
+          "id": "GHSA-qccp-gfcp-xxvc",
+          "osv_id": "GHSA-qccp-gfcp-xxvc",
+          "severity": "unknown",
+          "cvss_score": null,
+          "summary": "",
+          "fixed_version": null
+        },
+        {
+          "id": "PYSEC-2026-1995",
+          "osv_id": "PYSEC-2026-1995",
+          "severity": "unknown",
+          "cvss_score": null,
+          "summary": "",
+          "fixed_version": null
+        },
+        {
+          "id": "PYSEC-2026-1998",
+          "osv_id": "PYSEC-2026-1998",
+          "severity": "unknown",
+          "cvss_score": null,
+          "summary": "",
+          "fixed_version": null
+        }
+      ]
+    },
+    {
+      "kind": "dependency",
+      "name": "accepts 1.3.7",
+      "current": "1.3.7",
+      "source": "package-lock.json",
+      "eol": null,
+      "eol_known": false,
+      "days_left": null,
+      "risk": "unknown",
+      "action": "Check the package's changelog / releases for deprecations before your next major upgrade.",
+      "note": "No EOL date is tracked for individual npm packages - check the package's own releases. Vulnerabilities are checked against OSV.dev when the version is exact.",
+      "extra": "transitive dependency (lockfile only)",
+      "ecosystem": "npm",
+      "exact_version": "1.3.7",
+      "vuln_status": "ok",
+      "vulnerabilities": []
+    }
+  ],
+  "skipped": []
+}

@@ -784,7 +784,7 @@ class TestJsonReport(unittest.TestCase):
         data = render_json("demo", findings, ["skipped item"], AS_OF,
                            summary_counts(findings, AS_OF))
         self.assertEqual(data["tool"], "repo-time-machine")
-        self.assertEqual(data["version"], "0.5.0")
+        self.assertEqual(data["version"], "0.6.0")
         self.assertEqual(data["summary"]["expired"], 1)
         self.assertEqual(data["summary"]["unknown"], 1)
         self.assertEqual(data["summary"]["total"], 2)
@@ -995,7 +995,7 @@ class TestMegaAudit(unittest.TestCase):
                     "costs", "migration_plan", "assumptions"):
             self.assertIn(key, audit)
         self.assertEqual(audit["audit"], "mega-audit")
-        self.assertEqual(audit["version"], "0.5.0")
+        self.assertEqual(audit["version"], "0.6.0")
         # Migration plan is ordered by first break.
         firsts = [s["first_break_date"] for s in audit["migration_plan"]]
         self.assertEqual(firsts, sorted(firsts))
@@ -1032,6 +1032,356 @@ class TestMegaAudit(unittest.TestCase):
         self.assertIn("First break point", md)
         self.assertIn("Break thresholds", md)
         self.assertIn("Assumptions", md)
+
+
+class TestOSV(unittest.TestCase):
+    """v6: OSV.dev parsing — all with canned responses, never the network."""
+
+    def _lodash_vuln(self):
+        return {
+            "id": "GHSA-p6mc-m468-83gw",
+            "aliases": ["CVE-2020-8203"],
+            "summary": "Prototype Pollution in lodash",
+            "database_specific": {"severity": "HIGH"},
+            "severity": [{"type": "CVSS_V3",
+                          "score": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:H/A:H"}],
+            "affected": [{
+                "package": {"name": "lodash", "ecosystem": "npm"},
+                "ranges": [{"type": "SEMVER", "events": [
+                    {"introduced": "0"}, {"fixed": "4.17.21"}]}],
+            }],
+        }
+
+    def test_cvss_v3_score_matches_known_value(self):
+        from repo_time_machine.osv import _cvss_v3_score
+        # CVE-2020-8203 (lodash): published CVSS 3.1 base score 7.4.
+        self.assertEqual(
+            _cvss_v3_score("CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:H/A:H"), 7.4)
+        self.assertIsNone(_cvss_v3_score("not-a-vector"))
+        self.assertIsNone(_cvss_v3_score("CVSS:3.1/AV:X/AC:L/PR:N/UI:N/S:U/C:N/I:H/A:H"))
+
+    def test_range_affects_and_fixed_version(self):
+        from repo_time_machine.osv import _range_affects
+        entry = self._lodash_vuln()["affected"][0]
+        self.assertEqual(_range_affects("4.17.20", entry), (True, "4.17.21"))
+        self.assertEqual(_range_affects("4.17.21", entry), (False, None))
+        self.assertEqual(_range_affects("4.17.19", entry), (True, "4.17.21"))
+
+    def test_parse_vuln_prefers_cve_and_fixed(self):
+        from repo_time_machine.osv import _parse_vuln
+        record = _parse_vuln(self._lodash_vuln(), "4.17.20")
+        self.assertIsNotNone(record)
+        self.assertEqual(record["id"], "CVE-2020-8203")
+        self.assertEqual(record["severity"], "high")
+        self.assertEqual(record["fixed_version"], "4.17.21")
+        self.assertIsNone(_parse_vuln(self._lodash_vuln(), "4.17.21"))
+
+    def test_parse_vuln_without_ranges_is_affected(self):
+        """querybatch omits `affected` — a returned vuln affects the
+        queried version; the fix version is resolved separately."""
+        from repo_time_machine.osv import _parse_vuln
+        vuln = {"id": "GHSA-qw6h-vgh9-j6wx",
+                "summary": "Express.js XSS",
+                "severity": [{"type": "CVSS_V3",
+                              "score": "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:L/I:L/A:L"}]}
+        record = _parse_vuln(vuln, "4.17.1")
+        self.assertIsNotNone(record)
+        self.assertEqual(record["id"], "GHSA-qw6h-vgh9-j6wx")
+        self.assertIsNone(record["fixed_version"])
+
+    def test_dedupe_and_commit_hash_fix(self):
+        from repo_time_machine.osv import _dedupe_vulns, _parse_vuln
+        vulns = [
+            {"id": "CVE-2023-43804", "osv_id": "GHSA-a", "severity": "unknown",
+             "cvss_score": None, "cvss_vector": None, "summary": "",
+             "fixed_version": "01220354d389cd05474713f8c982d05c9b17aafb"},
+            {"id": "CVE-2023-43804", "osv_id": "PYSEC-b", "severity": "high",
+             "cvss_score": 7.5, "cvss_vector": None, "summary": "",
+             "fixed_version": "1.26.17"},
+        ]
+        deduped = _dedupe_vulns(vulns)
+        self.assertEqual(len(deduped), 1)
+        self.assertEqual(deduped[0]["fixed_version"], "1.26.17")
+        self.assertEqual(deduped[0]["severity"], "high")
+        # A commit hash is never reported as the fix version.
+        vuln = {"id": "GHSA-c", "affected": [{
+            "package": {"name": "urllib3", "ecosystem": "PyPI"},
+            "ranges": [{"type": "ECOSYSTEM", "events": [
+                {"introduced": "0"},
+                {"fixed": "01220354d389cd05474713f8c982d05c9b17aafb"}]}]}]}
+        record = _parse_vuln(vuln, "1.26.5", name="urllib3", ecosystem="PyPI")
+        self.assertIsNotNone(record)
+        self.assertIsNone(record["fixed_version"])
+
+    def test_query_osv_batch_with_injected_post(self):
+        from repo_time_machine.osv import query_osv, summarize_osv
+        calls = []
+
+        def fake_post(url, payload, timeout):
+            import json as _json
+            if "/v1/vulns/" in url:
+                return self._lodash_vuln()
+            calls.append(_json.loads(payload.decode("utf-8")))
+            return {"results": [
+                {"vulns": [self._lodash_vuln()]},
+                {},
+            ]}
+
+        results = query_osv(
+            [{"ecosystem": "npm", "name": "lodash", "version": "4.17.20"},
+             {"ecosystem": "npm", "name": "express", "version": "4.18.2"}],
+            cache_path=None, post=fake_post)
+        self.assertEqual(len(calls), 1)  # one batched request, not one per package
+        self.assertEqual(calls[0]["queries"][0]["package"]["name"], "lodash")
+        lodash = results[("npm", "lodash", "4.17.20")]
+        self.assertEqual(lodash["status"], "ok")
+        self.assertEqual(len(lodash["vulns"]), 1)
+        self.assertEqual(lodash["counts"], {"high": 1})
+        self.assertEqual(results[("npm", "express", "4.18.2")]["vulns"], [])
+        totals = summarize_osv(results)
+        self.assertEqual(totals["packages_checked"], 2)
+        self.assertEqual(totals["packages_vulnerable"], 1)
+        self.assertEqual(totals["vulns_total"], 1)
+        self.assertEqual(totals["high"], 1)
+
+    def test_query_osv_batch_failure_falls_back_to_single_queries(self):
+        from repo_time_machine.osv import query_osv
+
+        def flaky_post(url, payload, timeout):
+            import json as _json
+            if "querybatch" in url:
+                raise ConnectionError("batch endpoint down")
+            return {"vulns": [self._lodash_vuln()]}
+
+        results = query_osv(
+            [{"ecosystem": "npm", "name": "lodash", "version": "4.17.20"}],
+            cache_path=None, post=flaky_post)
+        lodash = results[("npm", "lodash", "4.17.20")]
+        self.assertEqual(lodash["status"], "ok")
+        self.assertEqual(len(lodash["vulns"]), 1)
+        self.assertEqual(lodash["vulns"][0]["id"], "CVE-2020-8203")
+
+    def test_query_osv_offline_and_failure_never_raise(self):
+        from repo_time_machine.osv import query_osv
+        offline = query_osv(
+            [{"ecosystem": "npm", "name": "lodash", "version": "4.17.20"}],
+            offline=True, cache_path=None)
+        self.assertEqual(offline[("npm", "lodash", "4.17.20")]["status"], "unavailable")
+
+        def boom(url, payload, timeout):
+            raise ConnectionError("no network")
+
+        failed = query_osv(
+            [{"ecosystem": "npm", "name": "lodash", "version": "4.17.20"}],
+            cache_path=None, post=boom)
+        self.assertEqual(failed[("npm", "lodash", "4.17.20")]["status"], "unavailable")
+
+    def test_query_osv_cache_survives_network_failure(self):
+        from repo_time_machine.osv import query_osv
+        cache_file = Path(tempfile.mkdtemp()) / "osv.json"
+        good_calls = []
+
+        def good_post(url, payload, timeout):
+            good_calls.append(1)
+            return {"results": [{"vulns": [self._lodash_vuln()]}]}
+
+        first = query_osv(
+            [{"ecosystem": "npm", "name": "lodash", "version": "4.17.20"}],
+            cache_path=cache_file, post=good_post)
+        self.assertEqual(first[("npm", "lodash", "4.17.20")]["status"], "ok")
+
+        def boom(url, payload, timeout):
+            raise ConnectionError("no network")
+
+        second = query_osv(
+            [{"ecosystem": "npm", "name": "lodash", "version": "4.17.20"}],
+            cache_path=cache_file, post=boom)
+        self.assertEqual(second[("npm", "lodash", "4.17.20")]["status"], "ok")
+        self.assertEqual(len(second[("npm", "lodash", "4.17.20")]["vulns"]), 1)
+
+
+class TestLockfiles(unittest.TestCase):
+    def _root(self, files):
+        root = Path(tempfile.mkdtemp())
+        for rel, text in files.items():
+            path = root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+        return root
+
+    def test_package_lock_resolves_exact_versions(self):
+        root = self._root({
+            "package.json": '{"dependencies": {"lodash": "^4.17.20", "express": "^4.18.2"}}',
+            "package-lock.json": '{"lockfileVersion": 3, "packages": {'
+                                 '"": {"name": "demo"}, '
+                                 '"node_modules/lodash": {"version": "4.17.20"}, '
+                                 '"node_modules/express": {"version": "4.18.2"}, '
+                                 '"node_modules/accepts": {"version": "1.3.8"}}}',
+        })
+        findings, _ = detect(root)
+        by_name = {f.name: f for f in findings if f.kind == "dependency"}
+        self.assertEqual(by_name["lodash"].exact_version, "4.17.20")
+        self.assertEqual(by_name["lodash"].current, "4.17.20")
+        self.assertEqual(by_name["lodash"].ecosystem, "npm")
+        # Transitive-only dep from the lockfile is listed, not hidden.
+        self.assertEqual(by_name["accepts"].exact_version, "1.3.8")
+        self.assertIn("transitive", by_name["accepts"].extra)
+
+    def test_poetry_and_pipfile_locks(self):
+        root = self._root({
+            "Pipfile.lock": '{"default": {"urllib3": {"version": "==1.26.5"}}, "develop": {}}',
+            "poetry.lock": '[[package]]\nname = "requests"\nversion = "2.31.0"\n',
+        })
+        findings, _ = detect(root)
+        by_name = {f.name: f for f in findings if f.kind == "dependency"}
+        self.assertEqual(by_name["urllib3"].exact_version, "1.26.5")
+        self.assertEqual(by_name["requests"].exact_version, "2.31.0")
+        self.assertEqual(by_name["requests"].ecosystem, "PyPI")
+
+    def test_gemfile_lock_and_go_sum(self):
+        root = self._root({
+            "Gemfile.lock": "GEM\n  specs:\n    rails (7.0.4)\n    rack (2.2.4)\n\nPLATFORMS\n  ruby\n",
+            "go.sum": "github.com/gin-gonic/gin v1.9.1 h1:abc=\n"
+                      "github.com/gin-gonic/gin v1.9.1/go.mod h1:def=\n"
+                      "golang.org/x/net v0.10.0 h1:ghi=\n"
+                      "golang.org/x/net v0.10.0/go.mod h1:jkl=\n",
+        })
+        findings, _ = detect(root)
+        by_name = {f.name: f for f in findings if f.kind == "dependency"}
+        self.assertEqual(by_name["rails"].exact_version, "7.0.4")
+        self.assertEqual(by_name["github.com/gin-gonic/gin"].exact_version, "v1.9.1")
+        self.assertEqual(by_name["golang.org/x/net"].exact_version, "v0.10.0")
+
+    def test_unpinned_range_is_not_treated_as_exact(self):
+        root = self._root({
+            "package.json": '{"dependencies": {"lodash": "^4.17.20"}}',
+        })
+        findings, _ = detect(root)
+        dep = [f for f in findings if f.kind == "dependency" and f.name == "lodash"][0]
+        self.assertEqual(dep.exact_version, "")
+        self.assertEqual(dep.ecosystem, "npm")
+
+
+class TestNewEolTables(unittest.TestCase):
+    def test_java_dotnet_postgres_mysql_redis_nginx(self):
+        cases = [
+            ("java", "17", date(2026, 9, 30)),
+            ("java", "21", date(2028, 9, 30)),
+            ("dotnet", "8", date(2026, 11, 10)),
+            ("dotnet", "10", date(2028, 11, 14)),
+            ("postgres", "16", date(2028, 11, 9)),
+            ("postgres", "14", date(2026, 11, 12)),
+            ("mysql", "8.0", date(2026, 4, 30)),
+            ("mysql", "8.4", date(2032, 4, 30)),
+            ("redis", "7.2", date(2029, 12, 1)),
+            ("redis", "8.0", date(2026, 12, 1)),
+            ("nginx", "1.26", date(2025, 4, 23)),
+            ("nginx", "1.28", date(2026, 4, 14)),
+        ]
+        for product, cycle, expected in cases:
+            eol, _note, known = lookup(product, cycle)
+            self.assertTrue(known, f"{product} {cycle}")
+            self.assertEqual(eol, expected, f"{product} {cycle}")
+
+    def test_nginx_mainline_is_not_guessed(self):
+        eol, _note, known = lookup("nginx", "1.27")
+        self.assertFalse(known)
+        self.assertIsNone(eol)
+
+    def test_docker_images_and_compose_and_pom(self):
+        root = Path(tempfile.mkdtemp())
+        (root / "Dockerfile").write_text(
+            "FROM postgres:16\nFROM eclipse-temurin:17-jre\n"
+            "FROM mcr.microsoft.com/dotnet/aspnet:8.0\n", encoding="utf-8")
+        (root / "docker-compose.yml").write_text(
+            "services:\n  db:\n    image: redis:7.2-alpine\n  web:\n    image: nginx:1.26-alpine\n",
+            encoding="utf-8")
+        (root / "pom.xml").write_text(
+            "<project><properties><java.version>17</java.version></properties></project>",
+            encoding="utf-8")
+        findings, _ = detect(root)
+        by_image = {f.name: f for f in findings if f.kind == "base-image"}
+        by_runtime = {f.name: f for f in findings if f.kind == "runtime"}
+        self.assertEqual(by_image["postgres:16"].eol, date(2028, 11, 9))
+        self.assertEqual(by_image["eclipse-temurin:17-jre"].eol, date(2026, 9, 30))
+        self.assertEqual(by_image["mcr.microsoft.com/dotnet/aspnet:8.0"].eol, date(2026, 11, 10))
+        self.assertEqual(by_image["redis:7.2-alpine"].eol, date(2029, 12, 1))
+        self.assertEqual(by_image["nginx:1.26-alpine"].eol, date(2025, 4, 23))
+        self.assertEqual(by_runtime["Java"].eol, date(2026, 9, 30))
+
+
+class TestMegaAuditWithCves(unittest.TestCase):
+    def _audit(self, vulns):
+        from repo_time_machine.mega import MegaParams, run_mega_audit
+        findings = [
+            Finding("runtime", "Node.js", "18", "package.json",
+                    date(2025, 4, 30), True, "", "Upgrade to Node 24."),
+            Finding("dependency", "lodash", "4.17.20", "package-lock.json",
+                    None, False, "", "", "locked", "npm", "4.17.20",
+                    vulns=vulns, vuln_status="ok"),
+        ]
+        return run_mega_audit(findings, date(2026, 12, 7), MegaParams(), "demo")
+
+    def test_cves_raise_failure_probability(self):
+        clean = self._audit([])
+        with_cves = self._audit([
+            {"id": "CVE-2020-8203", "osv_id": "GHSA-x", "severity": "critical",
+             "cvss_score": 9.8, "cvss_vector": None, "summary": "x",
+             "fixed_version": "4.17.21"},
+            {"id": "CVE-2021-1234", "osv_id": "GHSA-y", "severity": "high",
+             "cvss_score": 7.5, "cvss_vector": None, "summary": "y",
+             "fixed_version": "4.17.21"},
+        ])
+        self.assertEqual(with_cves["vulnerabilities"]["total"], 2)
+        self.assertEqual(with_cves["vulnerabilities"]["critical"], 1)
+        self.assertGreater(
+            with_cves["timeline"][0]["failure_probability_per_request"],
+            clean["timeline"][0]["failure_probability_per_request"])
+        self.assertEqual(with_cves["timeline"][0]["open_cves"], 2)
+        self.assertEqual(with_cves["timeline"][0]["critical_cves"], 1)
+
+    def test_unrated_cves_still_weigh_and_vulns_total_key(self):
+        # summarize_osv() calls the count "vulns_total" — the audit
+        # must accept that spelling, and unrated CVEs must weigh.
+        from repo_time_machine.mega import MegaParams, run_mega_audit
+        findings = [
+            Finding("runtime", "Node.js", "18", "package.json",
+                    date(2025, 4, 30), True, "", "Upgrade to Node 24."),
+        ]
+        totals = {"vulns_total": 3, "critical": 0, "high": 0, "medium": 0,
+                  "low": 0, "unknown": 3, "packages_checked": 3,
+                  "packages_vulnerable": 1}
+        audit = run_mega_audit(findings, date(2026, 12, 7), MegaParams(),
+                               "demo", vuln_totals=totals)
+        self.assertEqual(audit["vulnerabilities"]["total"], 3)
+        self.assertEqual(audit["timeline"][0]["open_cves"], 3)
+        self.assertGreater(audit["timeline"][0]["failure_probability_per_request"], 0.001)
+
+    def test_break_table_carries_cve_info(self):
+        audit = self._audit([
+            {"id": "CVE-2020-8203", "osv_id": "GHSA-x", "severity": "critical",
+             "cvss_score": 9.8, "cvss_vector": None, "summary": "x",
+             "fixed_version": "4.17.21"},
+        ])
+        node_row = [r for r in audit["break_table"] if "Node.js" in r["item"]][0]
+        self.assertIn("cves", node_row)
+        # The CVE belongs to lodash, not Node — Node's own row stays clean.
+        self.assertEqual(node_row["cves"]["total"], 0)
+        self.assertIn("vulnerabilities", audit)
+
+
+class TestCliOsvOffline(unittest.TestCase):
+    def test_offline_scan_never_touches_network(self):
+        import io
+        from contextlib import redirect_stdout
+        from repo_time_machine.cli import main
+        root = Path(tempfile.mkdtemp())
+        (root / "package.json").write_text(
+            '{"dependencies": {"lodash": "4.17.20"}}', encoding="utf-8")
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            self.assertEqual(main([str(root), "--offline", "--as-of", "2026-12-07"]), 0)
+        self.assertIn("OSV check skipped (--offline)", buf.getvalue())
 
 
 if __name__ == "__main__":

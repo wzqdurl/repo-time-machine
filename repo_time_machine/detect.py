@@ -27,6 +27,10 @@ class Finding:
     note: str = ""
     action: str = ""   # what to do about it
     extra: str = ""    # dependency spec, image tag, etc.
+    ecosystem: str = ""         # OSV ecosystem ("npm", "PyPI", "Go", "RubyGems") or ""
+    exact_version: str = ""     # pinned/locked version actually installed, or ""
+    vulns: list = field(default_factory=list)  # OSV records (see osv.py), filled in by the CLI
+    vuln_status: str = ""       # "ok" | "unavailable" | "not-pinned" | "" (not checked yet)
 
     @property
     def days_left(self):
@@ -109,6 +113,120 @@ def _ubuntu_finding(current, source, extra=""):
     return Finding("runtime", "Ubuntu", str(current), source, eol, known, note, action, extra)
 
 
+def _java_finding(current, source, extra=""):
+    major = _major(current)
+    if major is None:
+        return None
+    eol, note, known = lookup("java", major)
+    if eol is not None:
+        action = f"Upgrade to Java 21 (LTS until 2028-09-30) or Java 25 before {eol}."
+    elif known:
+        action = "Still supported; check the Oracle JDK release schedule."
+    else:
+        action = "Check the Java release schedule at endoflife.date/oracle-jdk."
+    return Finding("runtime", "Java", str(current), source, eol, known, note, action, extra)
+
+
+def _dotnet_finding(current, source, extra=""):
+    major = _major(current)
+    if major is None:
+        return None
+    eol, note, known = lookup("dotnet", major)
+    if eol is not None:
+        action = f"Upgrade to .NET 10 (LTS until 2028-11-14) before {eol}."
+    elif known:
+        action = "Still supported; check the .NET release schedule."
+    else:
+        action = "Check the .NET release schedule at endoflife.date/dotnetcore."
+    return Finding("runtime", ".NET", str(current), source, eol, known, note, action, extra)
+
+
+def _postgres_finding(current, source, extra=""):
+    version = _python_minor(current) or _major(current)
+    if version is None:
+        return None
+    eol, note, known = lookup("postgres", version)
+    if eol is not None:
+        action = f"Upgrade to PostgreSQL 17 or newer before {eol}."
+    elif known:
+        action = "Still supported; check the PostgreSQL release schedule."
+    else:
+        action = "Check the PostgreSQL release schedule at endoflife.date/postgresql."
+    return Finding("runtime", "PostgreSQL", str(current), source, eol, known, note, action, extra)
+
+
+def _mysql_finding(current, source, extra=""):
+    version = _python_minor(current) or _major(current)
+    if version is None:
+        return None
+    eol, note, known = lookup("mysql", version)
+    if eol is not None:
+        action = f"Upgrade to MySQL 8.4 (LTS until 2032-04-30) before {eol}."
+    elif known:
+        action = "Still supported; check the MySQL release schedule."
+    else:
+        action = "Check the MySQL release schedule at endoflife.date/mysql."
+    return Finding("runtime", "MySQL", str(current), source, eol, known, note, action, extra)
+
+
+def _redis_finding(current, source, extra=""):
+    version = _python_minor(current) or _major(current)
+    if version is None:
+        return None
+    eol, note, known = lookup("redis", version)
+    if eol is not None:
+        action = f"Upgrade to Redis 8.2 (until 2030-09-01) before {eol}."
+    elif known:
+        action = "Still supported; check the Redis release schedule."
+    else:
+        action = "Check the Redis release schedule at endoflife.date/redis."
+    return Finding("runtime", "Redis", str(current), source, eol, known, note, action, extra)
+
+
+def _nginx_finding(current, source, extra=""):
+    version = _python_minor(current) or _major(current)
+    if version is None:
+        return None
+    eol, note, known = lookup("nginx", version)
+    if eol is not None:
+        action = f"Upgrade to nginx 1.28 (stable until 2026-04-14) or newer before {eol}."
+    elif known:
+        action = "Still supported; check the nginx release schedule."
+    else:
+        action = ("Check the nginx release schedule at endoflife.date/nginx. "
+                  "Mainline releases are superseded by the next release — use a stable branch.")
+    return Finding("runtime", "nginx", str(current), source, eol, known, note, action, extra)
+
+
+def _exact_npm(spec):
+    """Exact npm version (\"4.17.20\") or None for a range."""
+    match = re.match(r"^v?(\d+\.\d+\.\d+)$", str(spec).strip())
+    return match.group(1) if match else None
+
+
+def _exact_pypi(spec):
+    """Exact PyPI version from \"==1.2.3\" (no wildcards), or None."""
+    match = re.match(r"^==\s*v?(\d+(?:\.\d+)*)$", str(spec).strip())
+    return match.group(1) if match else None
+
+
+def _exact_ruby(spec):
+    match = re.match(r"^v?(\d+\.\d+\.\d+)$", str(spec).strip())
+    return match.group(1) if match else None
+
+
+def _dep_finding(name, current, source, ecosystem, extra, exact_version=""):
+    """A dependency finding. exact_version is set only when the
+    version is pinned or locked — only then can OSV check it."""
+    return Finding(
+        "dependency", name, str(current), source, None, False,
+        f"No EOL date is tracked for individual {ecosystem} packages - check the package's own releases. "
+        "Vulnerabilities are checked against OSV.dev when the version is exact.",
+        "Check the package's changelog / releases for deprecations before your next major upgrade.",
+        extra, ecosystem, exact_version,
+    )
+
+
 def _read_json(path):
     try:
         return json.loads(path.read_text(encoding="utf-8"))
@@ -142,12 +260,10 @@ def detect_package_json(root, findings, skipped):
     for section in ("dependencies", "devDependencies", "peerDependencies"):
         deps = data.get(section) or {}
         for name, spec in sorted(deps.items()):
-            findings.append(Finding(
-                "dependency", name, str(spec), "package.json",
-                None, False,
-                "No EOL date is tracked for individual npm packages - check the package's own releases.",
-                "Check the package's changelog / releases for deprecations before your next major upgrade.",
-                section,
+            exact = _exact_npm(spec)
+            findings.append(_dep_finding(
+                name, str(spec), "package.json", "npm", section,
+                exact_version=exact or "",
             ))
 
 
@@ -189,12 +305,11 @@ def detect_requirements(root, findings, skipped):
             match = re.match(r"([A-Za-z0-9_.\-]+)\s*(.*)$", line)
             if not match:
                 continue
-            findings.append(Finding(
-                "dependency", match.group(1), match.group(2).strip() or "(unpinned)",
-                name, None, False,
-                "No EOL date is tracked for individual PyPI packages - check the package's own releases.",
-                "Check the package's changelog / releases for deprecations before your next major upgrade.",
-                "pip",
+            spec = match.group(2).strip() or "(unpinned)"
+            exact = _exact_pypi(spec) if spec != "(unpinned)" else None
+            findings.append(_dep_finding(
+                match.group(1), spec, name, "PyPI", "pip",
+                exact_version=exact or "",
             ))
 
 
@@ -219,24 +334,22 @@ def detect_pyproject(root, findings, skipped):
     for dep in project.get("dependencies") or []:
         match = re.match(r"([A-Za-z0-9_.\-]+)\s*(.*)$", str(dep))
         if match:
-            findings.append(Finding(
-                "dependency", match.group(1), match.group(2).strip() or "(unpinned)",
-                "pyproject.toml", None, False,
-                "No EOL date is tracked for individual PyPI packages - check the package's own releases.",
-                "Check the package's changelog / releases for deprecations before your next major upgrade.",
-                "pyproject",
+            spec = match.group(2).strip() or "(unpinned)"
+            exact = _exact_pypi(spec) if spec != "(unpinned)" else None
+            findings.append(_dep_finding(
+                match.group(1), spec, "pyproject.toml", "PyPI", "pyproject",
+                exact_version=exact or "",
             ))
     tool = data.get("tool") or {}
     poetry = tool.get("poetry") or {}
     for dep in (poetry.get("dependencies") or {}):
         if dep.lower() == "python":
             continue
-        findings.append(Finding(
-            "dependency", dep, str((poetry.get("dependencies") or {}).get(dep)),
-            "pyproject.toml", None, False,
-            "No EOL date is tracked for individual PyPI packages - check the package's own releases.",
-            "Check the package's changelog / releases for deprecations before your next major upgrade.",
-            "poetry",
+        spec = str((poetry.get("dependencies") or {}).get(dep))
+        exact = _exact_pypi(spec)
+        findings.append(_dep_finding(
+            dep, spec, "pyproject.toml", "PyPI", "poetry",
+            exact_version=exact or "",
         ))
 
 
@@ -270,12 +383,11 @@ def detect_gemfile(root, findings, skipped):
         # npm / PyPI / Go modules: no EOL is tracked per gem).
         match = re.match(r"""gem\s+["']([A-Za-z0-9_.\-]+)["']\s*(?:,\s*["']([^"']*)["'])?""", stripped)
         if match:
-            findings.append(Finding(
-                "dependency", match.group(1), match.group(2) or "(unpinned)",
-                "Gemfile", None, False,
-                "No EOL date is tracked for individual Ruby gems - check the gem's own releases.",
-                "Check the gem's changelog / releases for deprecations before your next major upgrade.",
-                "bundler",
+            spec = match.group(2) or "(unpinned)"
+            exact = _exact_ruby(spec) if spec != "(unpinned)" else None
+            findings.append(_dep_finding(
+                match.group(1), spec, "Gemfile", "RubyGems", "bundler",
+                exact_version=exact or "",
             ))
 
 
@@ -302,11 +414,9 @@ def detect_go_mod(root, findings, skipped):
         if in_require or stripped.startswith("require "):
             parts = stripped.replace("require ", "").split()
             if len(parts) >= 2 and "/" in parts[0]:
-                findings.append(Finding(
-                    "dependency", parts[0], parts[1], "go.mod", None, False,
-                    "No EOL date is tracked for individual Go modules - check the module's own releases.",
-                    "Check the module's releases for deprecations before your next major upgrade.",
-                    "go.mod",
+                findings.append(_dep_finding(
+                    parts[0], parts[1], "go.mod", "Go", "go.mod",
+                    exact_version=parts[1],
                 ))
 
 
@@ -341,6 +451,29 @@ def detect_dockerfile(root, findings, skipped):
                 finding = _ruby_finding(version, name, f"FROM {image}")
             elif base in ("ubuntu",):
                 finding = _ubuntu_finding(tag, name, f"FROM {image}")
+            elif base in ("eclipse-temurin", "openjdk", "temurin"):
+                version = tag.split("-")[0]
+                finding = _java_finding(version, name, f"FROM {image}")
+            elif base in ("maven", "gradle"):
+                # maven:3.9-eclipse-temurin-17 -> Java 17
+                match = re.search(r"temurin-(\d+)", tag)
+                if match:
+                    finding = _java_finding(match.group(1), name, f"FROM {image}")
+            elif base in ("postgres", "postgresql"):
+                version = tag.split("-")[0]
+                finding = _postgres_finding(version, name, f"FROM {image}")
+            elif base in ("mysql",):
+                version = tag.split("-")[0]
+                finding = _mysql_finding(version, name, f"FROM {image}")
+            elif base in ("redis",):
+                version = tag.split("-")[0]
+                finding = _redis_finding(version, name, f"FROM {image}")
+            elif base in ("nginx",):
+                version = tag.split("-")[0]
+                finding = _nginx_finding(version, name, f"FROM {image}")
+            elif base.startswith("mcr.microsoft.com/dotnet/"):
+                version = tag.split("-")[0]
+                finding = _dotnet_finding(version, name, f"FROM {image}")
             if finding is not None:
                 finding.kind = "base-image"
                 finding.name = image
@@ -352,6 +485,97 @@ def detect_dockerfile(root, findings, skipped):
                     "Check the image's official page (Docker Hub / vendor) for its support window.",
                     f"FROM {image}",
                 ))
+
+
+def _classify_image(image, source, findings, skipped):
+    """Classify one Docker image reference (Dockerfile FROM or a
+    compose `image:` line) into a finding, reusing the Dockerfile
+    logic. Returns True when the image was recognised."""
+    base, _, tag = image.partition(":")
+    tag = tag or "latest"
+    finding = None
+    if base in ("node",):
+        finding = _node_finding(tag.split("-")[0], source, f"image {image}")
+    elif base in ("python",):
+        finding = _python_finding(tag.split("-")[0], source, f"image {image}")
+    elif base in ("golang", "go"):
+        finding = _go_finding(tag.split("-")[0], source, f"image {image}")
+    elif base in ("ruby",):
+        finding = _ruby_finding(tag.split("-")[0], source, f"image {image}")
+    elif base in ("ubuntu",):
+        finding = _ubuntu_finding(tag, source, f"image {image}")
+    elif base in ("eclipse-temurin", "openjdk", "temurin"):
+        finding = _java_finding(tag.split("-")[0], source, f"image {image}")
+    elif base in ("postgres", "postgresql"):
+        finding = _postgres_finding(tag.split("-")[0], source, f"image {image}")
+    elif base in ("mysql",):
+        finding = _mysql_finding(tag.split("-")[0], source, f"image {image}")
+    elif base in ("redis",):
+        finding = _redis_finding(tag.split("-")[0], source, f"image {image}")
+    elif base in ("nginx",):
+        finding = _nginx_finding(tag.split("-")[0], source, f"image {image}")
+    elif base.startswith("mcr.microsoft.com/dotnet/"):
+        finding = _dotnet_finding(tag.split("-")[0], source, f"image {image}")
+    if finding is None:
+        return False
+    finding.kind = "base-image"
+    finding.name = image
+    findings.append(finding)
+    return True
+
+
+def detect_compose(root, findings, skipped):
+    """docker-compose.yml / compose.yaml: `image:` lines are real
+    pins of postgres/mysql/redis/nginx/node/python — check them too."""
+    for name in ("docker-compose.yml", "docker-compose.yaml",
+                 "compose.yml", "compose.yaml"):
+        path = root / name
+        text = _read_text(path)
+        if text is None:
+            continue
+        for line in text.splitlines():
+            match = re.match(r"\s*image:\s*['\"]?([^\s'\"#]+)['\"]?", line)
+            if not match:
+                continue
+            image = match.group(1)
+            if image.startswith("$"):
+                skipped.append(f"{name}: image {image} (variable, cannot resolve)")
+                continue
+            if not _classify_image(image, name, findings, skipped):
+                findings.append(Finding(
+                    "base-image", image, image.partition(":")[2] or "latest", name,
+                    None, False,
+                    "No EOL date is tracked for this image - verify the image's own lifecycle.",
+                    "Check the image's official page for its support window.",
+                    f"image: {image}",
+                ))
+
+
+def detect_java_version(root, findings, skipped):
+    path = root / ".java-version"
+    text = _read_text(path)
+    if text is None:
+        return
+    version = text.strip().splitlines()[0].strip() if text.strip() else ""
+    if version:
+        finding = _java_finding(version, ".java-version")
+        if finding:
+            findings.append(finding)
+
+
+def detect_pom_xml(root, findings, skipped):
+    """Maven pom.xml: java.version / maven.compiler.release|source|target."""
+    path = root / "pom.xml"
+    text = _read_text(path)
+    if text is None:
+        return
+    match = re.search(r"<java\.version>(\d+)</java\.version>", text)
+    if not match:
+        match = re.search(r"<maven\.compiler\.(?:release|source|target)>(\d+)</maven\.compiler\.(?:release|source|target)>", text)
+    if match:
+        finding = _java_finding(match.group(1), "pom.xml", f"java {match.group(1)}")
+        if finding:
+            findings.append(finding)
 
 
 def detect_workflows(root, findings, skipped):
@@ -426,6 +650,148 @@ def detect_workflows(root, findings, skipped):
                         ))
 
 
+def _apply_locked(findings, locked, source, ecosystem, transitive_label):
+    """Merge a lockfile's exact versions into the findings.
+
+    locked: {name: exact_version}. A dependency already listed from
+    a manifest gets its exact locked version (that is what is really
+    installed); anything only in the lockfile is added as a
+    transitive dependency.
+    """
+    by_name = {}
+    for finding in findings:
+        if finding.kind == "dependency" and finding.ecosystem == ecosystem:
+            by_name.setdefault(finding.name.lower(), finding)
+    for name, version in sorted(locked.items()):
+        existing = by_name.get(name.lower())
+        if existing is not None:
+            existing.current = version
+            existing.exact_version = version
+            existing.source = source
+            existing.extra = f"locked (exact version from {source})"
+        else:
+            findings.append(_dep_finding(
+                name, version, source, ecosystem, transitive_label,
+                exact_version=version,
+            ))
+
+
+def detect_package_lock(root, findings, skipped):
+    """package-lock.json: exact versions for direct + transitive npm deps."""
+    path = root / "package-lock.json"
+    data = _read_json(path)
+    if data is None:
+        if path.exists():
+            skipped.append("package-lock.json (unreadable JSON)")
+        return
+    locked = {}
+    packages = data.get("packages") or {}
+    if packages:
+        for key, entry in packages.items():
+            if not key.startswith("node_modules/"):
+                continue
+            name = key[len("node_modules/"):].split("/node_modules/")[-1]
+            version = (entry or {}).get("version")
+            if name and version:
+                locked.setdefault(name, str(version))
+    else:  # lockfile v1: "dependencies" tree
+        def walk(deps):
+            for name, entry in (deps or {}).items():
+                version = (entry or {}).get("version")
+                if version:
+                    locked.setdefault(name, str(version))
+                walk((entry or {}).get("dependencies"))
+        walk(data.get("dependencies"))
+    if locked:
+        _apply_locked(findings, locked, "package-lock.json", "npm",
+                      "transitive dependency (lockfile only)")
+
+
+def detect_pipfile_lock(root, findings, skipped):
+    path = root / "Pipfile.lock"
+    data = _read_json(path)
+    if data is None:
+        if path.exists():
+            skipped.append("Pipfile.lock (unreadable JSON)")
+        return
+    locked = {}
+    for section in ("default", "develop"):
+        for name, entry in (data.get(section) or {}).items():
+            version = (entry or {}).get("version", "")
+            exact = _exact_pypi(version)
+            if exact:
+                locked[name] = exact
+    if locked:
+        _apply_locked(findings, locked, "Pipfile.lock", "PyPI",
+                      "transitive dependency (lockfile only)")
+
+
+def detect_poetry_lock(root, findings, skipped):
+    path = root / "poetry.lock"
+    if not path.exists():
+        return
+    try:
+        with path.open("rb") as handle:
+            data = tomllib.load(handle)
+    except Exception:
+        skipped.append("poetry.lock (unreadable TOML)")
+        return
+    locked = {}
+    for package in data.get("package") or []:
+        name = package.get("name")
+        version = package.get("version")
+        if name and version:
+            locked[name] = str(version)
+    if locked:
+        _apply_locked(findings, locked, "poetry.lock", "PyPI",
+                      "transitive dependency (lockfile only)")
+
+
+def detect_gemfile_lock(root, findings, skipped):
+    """Gemfile.lock: the GEM specs section lists exact gem versions."""
+    path = root / "Gemfile.lock"
+    text = _read_text(path)
+    if text is None:
+        return
+    locked = {}
+    in_specs = False
+    for line in text.splitlines():
+        if line.strip() == "GEM":
+            in_specs = True
+            continue
+        if in_specs:
+            if line and not line.startswith((" ", "\t")):
+                break
+            match = re.match(r"\s{4}([A-Za-z0-9_.\-]+) \(([^)]+)\)", line)
+            if match:
+                locked[match.group(1)] = match.group(2)
+    if locked:
+        _apply_locked(findings, locked, "Gemfile.lock", "RubyGems",
+                      "transitive dependency (lockfile only)")
+
+
+def detect_go_sum(root, findings, skipped):
+    """go.sum: exact module versions (direct + transitive)."""
+    path = root / "go.sum"
+    text = _read_text(path)
+    if text is None:
+        return
+    locked = {}
+    for line in text.splitlines():
+        parts = line.split()
+        if len(parts) >= 2 and "/" in parts[0]:
+            version = parts[1]
+            # go.sum has two lines per module: the module hash and
+            # the /go.mod hash ("v1.2.3/go.mod"). Only the first is
+            # a version; the second is a hash reference, not a version.
+            if version.endswith("/go.mod"):
+                continue
+            locked.setdefault(parts[0], version)
+    if locked:
+        _apply_locked(findings, locked, "go.sum", "Go",
+                      "transitive dependency (lockfile only)")
+
+
 def detect(root):
     """Run every detector over a repo checkout. Returns (findings, skipped)."""
     root = Path(root)
@@ -440,7 +806,17 @@ def detect(root):
     detect_ruby_version(root, findings, skipped)
     detect_gemfile(root, findings, skipped)
     detect_dockerfile(root, findings, skipped)
+    detect_compose(root, findings, skipped)
+    detect_java_version(root, findings, skipped)
+    detect_pom_xml(root, findings, skipped)
     detect_workflows(root, findings, skipped)
+    # Lockfiles last: they resolve the exact installed versions of
+    # the dependencies the manifests only range-pin.
+    detect_package_lock(root, findings, skipped)
+    detect_pipfile_lock(root, findings, skipped)
+    detect_poetry_lock(root, findings, skipped)
+    detect_gemfile_lock(root, findings, skipped)
+    detect_go_sum(root, findings, skipped)
     # Deduplicate identical (kind, name, current, source) findings,
     # keeping the first - e.g. .nvmrc and package.json both saying Node 20.
     seen = set()

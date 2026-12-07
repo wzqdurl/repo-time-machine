@@ -113,6 +113,31 @@ def security_flags(root, findings, as_of):
                 finding.source,
                 "GitHub runner retirement notices (SOURCES.md).")
 
+    # Real vulnerabilities from OSV.dev (v6): a dependency with an
+    # exact version and open CVEs is a known hole today, not a future
+    # date. One flag per package, worst severity first.
+    for finding in findings:
+        if finding.kind != "dependency" or not finding.vulns:
+            continue
+        worst = min((v["severity"] for v in finding.vulns),
+                    key=lambda s: {"critical": 0, "high": 1, "medium": 2, "low": 3, "unknown": 4}.get(s, 4))
+        critical = sum(1 for v in finding.vulns if v["severity"] == "critical")
+        top = sorted(finding.vulns,
+                     key=lambda v: {"critical": 0, "high": 1, "medium": 2, "low": 3, "unknown": 4}.get(v["severity"], 4))[:3]
+        fixes = sorted({v["fixed_version"] for v in finding.vulns if v.get("fixed_version")})
+        detail = (f"{finding.name} {finding.exact_version or finding.current} has "
+                  f"{len(finding.vulns)} open vulnerabilit{'y' if len(finding.vulns) == 1 else 'ies'} "
+                  f"({critical} critical) according to OSV.dev: " +
+                  ", ".join(f"{v['id']} [{v['severity']}]" + (f" (fixed in {v['fixed_version']})" if v.get("fixed_version") else " (no fix published)") for v in top) +
+                  (f", and {len(finding.vulns) - 3} more." if len(finding.vulns) > 3 else "."))
+        if fixes:
+            detail += f" Upgrade to {fixes[0]}" + (f" (or newer: {', '.join(fixes)})" if len(fixes) > 1 else "") + " to close them."
+        else:
+            detail += " No fix is published yet — check the package's advisories."
+        add("critical" if worst == "critical" else "high",
+            f"{finding.name} {finding.exact_version or finding.current} has {len(finding.vulns)} open CVE(s)",
+            detail, finding.source, "OSV.dev (api.osv.dev), checked 2026-12-07 (SOURCES.md).")
+
     # pull_request_target / workflow_run + checkout version.
     triggers = _workflow_triggers(root)
     for rel, found in sorted(triggers.items()):

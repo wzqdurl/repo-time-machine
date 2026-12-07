@@ -1,0 +1,797 @@
+{
+  "tool": "repo-time-machine",
+  "version": "0.6.0",
+  "audit": "mega-audit",
+  "target": "/tmp/kitchen-sink",
+  "as_of": "2026-12-07",
+  "horizon_years": 5,
+  "seed": 42,
+  "parameters": {
+    "users_initial": 10000,
+    "growth_per_year": 0.35,
+    "rps_initial": 50.0,
+    "data_gb_initial": 20.0,
+    "data_growth_per_year": 0.5,
+    "rps_capacity": 1000.0,
+    "data_cap_gb": 500.0,
+    "ci_capacity_builds_per_day": 200.0,
+    "builds_per_day_initial": 20.0,
+    "hourly_rate_usd": 50.0
+  },
+  "timeline": [
+    {
+      "year": 1,
+      "date": "2027-12-07",
+      "users": 13500,
+      "rps": 67.5,
+      "data_gb": 30.0,
+      "expired_total": 7,
+      "expired_already_before": 7,
+      "newly_expired": [],
+      "unpatched_days_total": 5676,
+      "open_cves": 20,
+      "critical_cves": 0,
+      "failure_probability_per_request": 0.341,
+      "rps_saturated": false,
+      "data_cap_reached": false,
+      "ci_saturated": false
+    },
+    {
+      "year": 2,
+      "date": "2028-12-07",
+      "users": 18225,
+      "rps": 91.1,
+      "data_gb": 45.0,
+      "expired_total": 7,
+      "expired_already_before": 7,
+      "newly_expired": [],
+      "unpatched_days_total": 8238,
+      "open_cves": 20,
+      "critical_cves": 0,
+      "failure_probability_per_request": 0.341,
+      "rps_saturated": false,
+      "data_cap_reached": false,
+      "ci_saturated": false
+    },
+    {
+      "year": 3,
+      "date": "2029-12-07",
+      "users": 24604,
+      "rps": 123.0,
+      "data_gb": 67.5,
+      "expired_total": 7,
+      "expired_already_before": 7,
+      "newly_expired": [],
+      "unpatched_days_total": 10793,
+      "open_cves": 20,
+      "critical_cves": 0,
+      "failure_probability_per_request": 0.341,
+      "rps_saturated": false,
+      "data_cap_reached": false,
+      "ci_saturated": false
+    },
+    {
+      "year": 5,
+      "date": "2031-12-07",
+      "users": 44840,
+      "rps": 224.2,
+      "data_gb": 151.9,
+      "expired_total": 7,
+      "expired_already_before": 7,
+      "newly_expired": [],
+      "unpatched_days_total": 15903,
+      "open_cves": 20,
+      "critical_cves": 0,
+      "failure_probability_per_request": 0.341,
+      "rps_saturated": false,
+      "data_cap_reached": false,
+      "ci_saturated": false
+    }
+  ],
+  "break_table": [
+    {
+      "item": "redis:7.0-alpine",
+      "kind": "base-image",
+      "source": "docker-compose.yml",
+      "eol": "2024-07-29",
+      "cves": {
+        "total": 0,
+        "by_severity": {},
+        "worst_severity": null,
+        "fixed_in": []
+      },
+      "time_break_days": -861,
+      "time_break_months": -28.3,
+      "time_break": "already broken",
+      "load_break_users": 200000,
+      "load_break_rps": 1000.0,
+      "load_break_date": "2036-11-30",
+      "load_break": "breaks at 200,000 users / 1000.0 rps",
+      "first_break": "time",
+      "first_break_date": "2024-07-29",
+      "first_break_days_from_now": -861,
+      "first_break_users": 10000,
+      "first_break_rps": 50.0,
+      "how_it_breaks": "Upgrade to Redis 8.2 (until 2030-09-01) before 2024-07-29."
+    },
+    {
+      "item": "nginx:1.26-alpine",
+      "kind": "base-image",
+      "source": "docker-compose.yml",
+      "eol": "2025-04-23",
+      "cves": {
+        "total": 0,
+        "by_severity": {},
+        "worst_severity": null,
+        "fixed_in": []
+      },
+      "time_break_days": -593,
+      "time_break_months": -19.5,
+      "time_break": "already broken",
+      "load_break_users": 200000,
+      "load_break_rps": 1000.0,
+      "load_break_date": "2036-11-30",
+      "load_break": "breaks at 200,000 users / 1000.0 rps",
+      "first_break": "time",
+      "first_break_date": "2025-04-23",
+      "first_break_days_from_now": -593,
+      "first_break_users": 10000,
+      "first_break_rps": 50.0,
+      "how_it_breaks": "Upgrade to nginx 1.28 (stable until 2026-04-14) or newer before 2025-04-23."
+    },
+    {
+      "item": "Node.js 18",
+      "kind": "runtime",
+      "source": "package.json, Dockerfile",
+      "eol": "2025-04-30",
+      "cves": {
+        "total": 0,
+        "by_severity": {},
+        "worst_severity": null,
+        "fixed_in": []
+      },
+      "time_break_days": -586,
+      "time_break_months": -19.3,
+      "time_break": "already broken",
+      "load_break_users": 200000,
+      "load_break_rps": 1000.0,
+      "load_break_date": "2036-11-30",
+      "load_break": "breaks at 200,000 users / 1000.0 rps",
+      "first_break": "time",
+      "first_break_date": "2025-04-30",
+      "first_break_days_from_now": -586,
+      "first_break_users": 10000,
+      "first_break_rps": 50.0,
+      "how_it_breaks": "Upgrade to Node 24 (LTS until 2028-04-30) or Node 26 before 2025-04-30."
+    },
+    {
+      "item": "Python 3.9",
+      "kind": "runtime",
+      "source": ".python-version",
+      "eol": "2025-10-31",
+      "cves": {
+        "total": 0,
+        "by_severity": {},
+        "worst_severity": null,
+        "fixed_in": []
+      },
+      "time_break_days": -402,
+      "time_break_months": -13.2,
+      "time_break": "already broken",
+      "load_break_users": 200000,
+      "load_break_rps": 1000.0,
+      "load_break_date": "2036-11-30",
+      "load_break": "breaks at 200,000 users / 1000.0 rps",
+      "first_break": "time",
+      "first_break_date": "2025-10-31",
+      "first_break_days_from_now": -402,
+      "first_break_users": 10000,
+      "first_break_rps": 50.0,
+      "how_it_breaks": "Upgrade to Python 3.13 (EOL 2029-10-31) or newer before 2025-10-31."
+    },
+    {
+      "item": "Java 17",
+      "kind": "runtime",
+      "source": "pom.xml",
+      "eol": "2026-09-30",
+      "cves": {
+        "total": 0,
+        "by_severity": {},
+        "worst_severity": null,
+        "fixed_in": []
+      },
+      "time_break_days": -68,
+      "time_break_months": -2.2,
+      "time_break": "already broken",
+      "load_break_users": 200000,
+      "load_break_rps": 1000.0,
+      "load_break_date": "2036-11-30",
+      "load_break": "breaks at 200,000 users / 1000.0 rps",
+      "first_break": "time",
+      "first_break_date": "2026-09-30",
+      "first_break_days_from_now": -68,
+      "first_break_users": 10000,
+      "first_break_rps": 50.0,
+      "how_it_breaks": "Upgrade to Java 21 (LTS until 2028-09-30) or Java 25 before 2026-09-30."
+    },
+    {
+      "item": "postgres:14",
+      "kind": "base-image",
+      "source": "Dockerfile",
+      "eol": "2026-11-12",
+      "cves": {
+        "total": 0,
+        "by_severity": {},
+        "worst_severity": null,
+        "fixed_in": []
+      },
+      "time_break_days": -25,
+      "time_break_months": -0.8,
+      "time_break": "already broken",
+      "load_break_users": 200000,
+      "load_break_rps": 1000.0,
+      "load_break_date": "2036-11-30",
+      "load_break": "breaks at 200,000 users / 1000.0 rps",
+      "first_break": "time",
+      "first_break_date": "2026-11-12",
+      "first_break_days_from_now": -25,
+      "first_break_users": 10000,
+      "first_break_rps": 50.0,
+      "how_it_breaks": "Upgrade to PostgreSQL 17 or newer before 2026-11-12."
+    }
+  ],
+  "first_break": {
+    "item": "redis:7.0-alpine",
+    "kind": "base-image",
+    "dimension": "time",
+    "date": "2024-07-29",
+    "days_from_now": -861,
+    "months_from_now": -28.3,
+    "users": 10000,
+    "rps": 50.0,
+    "how_it_breaks": "Upgrade to Redis 8.2 (until 2030-09-01) before 2024-07-29."
+  },
+  "vulnerabilities": {
+    "packages_checked": 4,
+    "packages_vulnerable": 3,
+    "packages_unavailable": 0,
+    "packages_capped": 0,
+    "vulns_total": 20,
+    "critical": 0,
+    "high": 7,
+    "medium": 6,
+    "low": 1,
+    "unknown": 6,
+    "total": 20
+  },
+  "cannot_project": [
+    {
+      "item": "express 4.17.1",
+      "kind": "dependency",
+      "source": "package-lock.json",
+      "reason": "No EOL date known — verify upstream; no time or load break threshold computed."
+    },
+    {
+      "item": "lodash 4.17.20",
+      "kind": "dependency",
+      "source": "package-lock.json",
+      "reason": "No EOL date known — verify upstream; no time or load break threshold computed."
+    },
+    {
+      "item": "urllib3 ==1.26.5",
+      "kind": "dependency",
+      "source": "requirements.txt",
+      "reason": "No EOL date known — verify upstream; no time or load break threshold computed."
+    },
+    {
+      "item": "accepts 1.3.7",
+      "kind": "dependency",
+      "source": "package-lock.json",
+      "reason": "No EOL date known — verify upstream; no time or load break threshold computed."
+    }
+  ],
+  "saturation": {
+    "rps_capacity": {
+      "limit_rps": 1000.0,
+      "years_from_now": 9.98,
+      "date": "2036-11-30",
+      "users_at_saturation": 200000
+    },
+    "data_cap": {
+      "limit_gb": 500.0,
+      "years_from_now": 7.94,
+      "date": "2034-11-15",
+      "users_at_saturation": 108314
+    },
+    "ci_capacity": {
+      "limit_builds_per_day": 200.0,
+      "years_from_now": 7.67,
+      "date": "2034-08-09",
+      "users_at_saturation": 100000
+    }
+  },
+  "security_windows": [
+    {
+      "item": "redis:7.0-alpine",
+      "eol": "2024-07-29",
+      "windows": [
+        {
+          "year": 1,
+          "date": "2027-12-07",
+          "unpatched_days": 1226,
+          "severity": "critical"
+        },
+        {
+          "year": 2,
+          "date": "2028-12-07",
+          "unpatched_days": 1592,
+          "severity": "critical"
+        },
+        {
+          "year": 3,
+          "date": "2029-12-07",
+          "unpatched_days": 1957,
+          "severity": "critical"
+        },
+        {
+          "year": 5,
+          "date": "2031-12-07",
+          "unpatched_days": 2687,
+          "severity": "critical"
+        }
+      ],
+      "note": "After EOL the vendor stops shipping security fixes for this version — known vulnerabilities in it are not patched."
+    },
+    {
+      "item": "nginx:1.26-alpine",
+      "eol": "2025-04-23",
+      "windows": [
+        {
+          "year": 1,
+          "date": "2027-12-07",
+          "unpatched_days": 958,
+          "severity": "critical"
+        },
+        {
+          "year": 2,
+          "date": "2028-12-07",
+          "unpatched_days": 1324,
+          "severity": "critical"
+        },
+        {
+          "year": 3,
+          "date": "2029-12-07",
+          "unpatched_days": 1689,
+          "severity": "critical"
+        },
+        {
+          "year": 5,
+          "date": "2031-12-07",
+          "unpatched_days": 2419,
+          "severity": "critical"
+        }
+      ],
+      "note": "After EOL the vendor stops shipping security fixes for this version — known vulnerabilities in it are not patched."
+    },
+    {
+      "item": "Node.js 18",
+      "eol": "2025-04-30",
+      "windows": [
+        {
+          "year": 1,
+          "date": "2027-12-07",
+          "unpatched_days": 951,
+          "severity": "critical"
+        },
+        {
+          "year": 2,
+          "date": "2028-12-07",
+          "unpatched_days": 1317,
+          "severity": "critical"
+        },
+        {
+          "year": 3,
+          "date": "2029-12-07",
+          "unpatched_days": 1682,
+          "severity": "critical"
+        },
+        {
+          "year": 5,
+          "date": "2031-12-07",
+          "unpatched_days": 2412,
+          "severity": "critical"
+        }
+      ],
+      "note": "After EOL the vendor stops shipping security fixes for this version — known vulnerabilities in it are not patched."
+    },
+    {
+      "item": "Python 3.9",
+      "eol": "2025-10-31",
+      "windows": [
+        {
+          "year": 1,
+          "date": "2027-12-07",
+          "unpatched_days": 767,
+          "severity": "critical"
+        },
+        {
+          "year": 2,
+          "date": "2028-12-07",
+          "unpatched_days": 1133,
+          "severity": "critical"
+        },
+        {
+          "year": 3,
+          "date": "2029-12-07",
+          "unpatched_days": 1498,
+          "severity": "critical"
+        },
+        {
+          "year": 5,
+          "date": "2031-12-07",
+          "unpatched_days": 2228,
+          "severity": "critical"
+        }
+      ],
+      "note": "After EOL the vendor stops shipping security fixes for this version — known vulnerabilities in it are not patched."
+    },
+    {
+      "item": "Java 17",
+      "eol": "2026-09-30",
+      "windows": [
+        {
+          "year": 1,
+          "date": "2027-12-07",
+          "unpatched_days": 433,
+          "severity": "critical"
+        },
+        {
+          "year": 2,
+          "date": "2028-12-07",
+          "unpatched_days": 799,
+          "severity": "critical"
+        },
+        {
+          "year": 3,
+          "date": "2029-12-07",
+          "unpatched_days": 1164,
+          "severity": "critical"
+        },
+        {
+          "year": 5,
+          "date": "2031-12-07",
+          "unpatched_days": 1894,
+          "severity": "critical"
+        }
+      ],
+      "note": "After EOL the vendor stops shipping security fixes for this version — known vulnerabilities in it are not patched."
+    },
+    {
+      "item": "postgres:14",
+      "eol": "2026-11-12",
+      "windows": [
+        {
+          "year": 1,
+          "date": "2027-12-07",
+          "unpatched_days": 390,
+          "severity": "critical"
+        },
+        {
+          "year": 2,
+          "date": "2028-12-07",
+          "unpatched_days": 756,
+          "severity": "critical"
+        },
+        {
+          "year": 3,
+          "date": "2029-12-07",
+          "unpatched_days": 1121,
+          "severity": "critical"
+        },
+        {
+          "year": 5,
+          "date": "2031-12-07",
+          "unpatched_days": 1851,
+          "severity": "critical"
+        }
+      ],
+      "note": "After EOL the vendor stops shipping security fixes for this version — known vulnerabilities in it are not patched."
+    }
+  ],
+  "personas": [
+    {
+      "id": "new_user",
+      "name": "New user (sign-up / onboarding)",
+      "share_of_traffic": 0.25,
+      "pattern": "Signs up, installs the client / SDK, runs the first commands.",
+      "breaks_first": "Expired runtimes: the install or first run fails (dependency refuses to install on the old runtime, or the binary no longer runs).",
+      "years": [
+        {
+          "year": 1,
+          "date": "2027-12-07",
+          "users": 13500,
+          "requests_per_day": 1458000,
+          "failure_probability": 0.3505,
+          "failed_requests_per_day": 511042,
+          "impact": "Outage-scale breakage: tens of thousands of failed requests a day — the product is effectively down for this persona."
+        },
+        {
+          "year": 2,
+          "date": "2028-12-07",
+          "users": 18225,
+          "requests_per_day": 1968300,
+          "failure_probability": 0.3086,
+          "failed_requests_per_day": 607429,
+          "impact": "Outage-scale breakage: tens of thousands of failed requests a day — the product is effectively down for this persona."
+        },
+        {
+          "year": 3,
+          "date": "2029-12-07",
+          "users": 24604,
+          "requests_per_day": 2657205,
+          "failure_probability": 0.3257,
+          "failed_requests_per_day": 865337,
+          "impact": "Outage-scale breakage: tens of thousands of failed requests a day — the product is effectively down for this persona."
+        },
+        {
+          "year": 5,
+          "date": "2031-12-07",
+          "users": 44840,
+          "requests_per_day": 4842756,
+          "failure_probability": 0.3221,
+          "failed_requests_per_day": 1559963,
+          "impact": "Outage-scale breakage: tens of thousands of failed requests a day — the product is effectively down for this persona."
+        }
+      ]
+    },
+    {
+      "id": "power_user",
+      "name": "Power user (heavy daily use)",
+      "share_of_traffic": 0.35,
+      "pattern": "Uses the product every day, many requests, relies on it working.",
+      "breaks_first": "Load saturation and unpatched runtimes: errors and latency grow as traffic passes capacity on an unsupported stack.",
+      "years": [
+        {
+          "year": 1,
+          "date": "2027-12-07",
+          "users": 13500,
+          "requests_per_day": 2041200,
+          "failure_probability": 0.3571,
+          "failed_requests_per_day": 728968,
+          "impact": "Outage-scale breakage: tens of thousands of failed requests a day — the product is effectively down for this persona."
+        },
+        {
+          "year": 2,
+          "date": "2028-12-07",
+          "users": 18225,
+          "requests_per_day": 2755620,
+          "failure_probability": 0.3531,
+          "failed_requests_per_day": 972874,
+          "impact": "Outage-scale breakage: tens of thousands of failed requests a day — the product is effectively down for this persona."
+        },
+        {
+          "year": 3,
+          "date": "2029-12-07",
+          "users": 24604,
+          "requests_per_day": 3720087,
+          "failure_probability": 0.3677,
+          "failed_requests_per_day": 1368050,
+          "impact": "Outage-scale breakage: tens of thousands of failed requests a day — the product is effectively down for this persona."
+        },
+        {
+          "year": 5,
+          "date": "2031-12-07",
+          "users": 44840,
+          "requests_per_day": 6779859,
+          "failure_probability": 0.3128,
+          "failed_requests_per_day": 2120938,
+          "impact": "Outage-scale breakage: tens of thousands of failed requests a day — the product is effectively down for this persona."
+        }
+      ]
+    },
+    {
+      "id": "integrator",
+      "name": "Integrator / API consumer",
+      "share_of_traffic": 0.25,
+      "pattern": "Calls the API from their own system, pins a client version, runs CI against it.",
+      "breaks_first": "Expired Actions / runners: CI breaks first — workflows fail on a removed runtime, releases stop shipping.",
+      "years": [
+        {
+          "year": 1,
+          "date": "2027-12-07",
+          "users": 13500,
+          "requests_per_day": 1458000,
+          "failure_probability": 0.3357,
+          "failed_requests_per_day": 489414,
+          "impact": "Outage-scale breakage: tens of thousands of failed requests a day — the product is effectively down for this persona."
+        },
+        {
+          "year": 2,
+          "date": "2028-12-07",
+          "users": 18225,
+          "requests_per_day": 1968300,
+          "failure_probability": 0.3089,
+          "failed_requests_per_day": 608071,
+          "impact": "Outage-scale breakage: tens of thousands of failed requests a day — the product is effectively down for this persona."
+        },
+        {
+          "year": 3,
+          "date": "2029-12-07",
+          "users": 24604,
+          "requests_per_day": 2657205,
+          "failure_probability": 0.3218,
+          "failed_requests_per_day": 855118,
+          "impact": "Outage-scale breakage: tens of thousands of failed requests a day — the product is effectively down for this persona."
+        },
+        {
+          "year": 5,
+          "date": "2031-12-07",
+          "users": 44840,
+          "requests_per_day": 4842756,
+          "failure_probability": 0.3414,
+          "failed_requests_per_day": 1653149,
+          "impact": "Outage-scale breakage: tens of thousands of failed requests a day — the product is effectively down for this persona."
+        }
+      ]
+    },
+    {
+      "id": "admin",
+      "name": "Admin / operator",
+      "share_of_traffic": 0.15,
+      "pattern": "Deploys, patches, watches the dashboards, gets paged.",
+      "breaks_first": "Unpatched security windows: every expired runtime is an incident waiting for a CVE, and the migration becomes an emergency instead of a plan.",
+      "years": [
+        {
+          "year": 1,
+          "date": "2027-12-07",
+          "users": 13500,
+          "requests_per_day": 874800,
+          "failure_probability": 0.3087,
+          "failed_requests_per_day": 270059,
+          "impact": "Outage-scale breakage: tens of thousands of failed requests a day — the product is effectively down for this persona."
+        },
+        {
+          "year": 2,
+          "date": "2028-12-07",
+          "users": 18225,
+          "requests_per_day": 1180980,
+          "failure_probability": 0.3205,
+          "failed_requests_per_day": 378458,
+          "impact": "Outage-scale breakage: tens of thousands of failed requests a day — the product is effectively down for this persona."
+        },
+        {
+          "year": 3,
+          "date": "2029-12-07",
+          "users": 24604,
+          "requests_per_day": 1594323,
+          "failure_probability": 0.3512,
+          "failed_requests_per_day": 559962,
+          "impact": "Outage-scale breakage: tens of thousands of failed requests a day — the product is effectively down for this persona."
+        },
+        {
+          "year": 5,
+          "date": "2031-12-07",
+          "users": 44840,
+          "requests_per_day": 2905654,
+          "failure_probability": 0.3441,
+          "failed_requests_per_day": 999734,
+          "impact": "Outage-scale breakage: tens of thousands of failed requests a day — the product is effectively down for this persona."
+        }
+      ]
+    }
+  ],
+  "costs": {
+    "on_time": {
+      "hours": 64,
+      "usd": 3200.0
+    },
+    "late_by_year": [
+      {
+        "year": 1,
+        "date": "2027-12-07",
+        "migration_hours": 164.8,
+        "expected_incidents": 7.77,
+        "incident_hours": 186.5,
+        "total_hours": 351.3,
+        "usd": 17565.0,
+        "vs_on_time": 5.49
+      },
+      {
+        "year": 2,
+        "date": "2028-12-07",
+        "migration_hours": 229.0,
+        "expected_incidents": 11.28,
+        "incident_hours": 270.7,
+        "total_hours": 499.6,
+        "usd": 24980.0,
+        "vs_on_time": 7.81
+      },
+      {
+        "year": 3,
+        "date": "2029-12-07",
+        "migration_hours": 292.9,
+        "expected_incidents": 14.77,
+        "incident_hours": 354.6,
+        "total_hours": 647.5,
+        "usd": 32375.0,
+        "vs_on_time": 10.12
+      },
+      {
+        "year": 5,
+        "date": "2031-12-07",
+        "migration_hours": 420.8,
+        "expected_incidents": 21.77,
+        "incident_hours": 522.5,
+        "total_hours": 943.3,
+        "usd": 47165.0,
+        "vs_on_time": 14.74
+      }
+    ]
+  },
+  "migration_plan": [
+    {
+      "step": 1,
+      "item": "redis:7.0-alpine",
+      "deadline": "2024-07-29",
+      "first_break_date": "2024-07-29",
+      "first_break_dimension": "time",
+      "first_break_users": 10000,
+      "action": "Upgrade to Redis 8.2 (until 2030-09-01) before 2024-07-29."
+    },
+    {
+      "step": 2,
+      "item": "nginx:1.26-alpine",
+      "deadline": "2025-04-23",
+      "first_break_date": "2025-04-23",
+      "first_break_dimension": "time",
+      "first_break_users": 10000,
+      "action": "Upgrade to nginx 1.28 (stable until 2026-04-14) or newer before 2025-04-23."
+    },
+    {
+      "step": 3,
+      "item": "Node.js 18",
+      "deadline": "2025-04-30",
+      "first_break_date": "2025-04-30",
+      "first_break_dimension": "time",
+      "first_break_users": 10000,
+      "action": "Upgrade to Node 24 (LTS until 2028-04-30) or Node 26 before 2025-04-30."
+    },
+    {
+      "step": 4,
+      "item": "Python 3.9",
+      "deadline": "2025-10-31",
+      "first_break_date": "2025-10-31",
+      "first_break_dimension": "time",
+      "first_break_users": 10000,
+      "action": "Upgrade to Python 3.13 (EOL 2029-10-31) or newer before 2025-10-31."
+    },
+    {
+      "step": 5,
+      "item": "Java 17",
+      "deadline": "2026-09-30",
+      "first_break_date": "2026-09-30",
+      "first_break_dimension": "time",
+      "first_break_users": 10000,
+      "action": "Upgrade to Java 21 (LTS until 2028-09-30) or Java 25 before 2026-09-30."
+    },
+    {
+      "step": 6,
+      "item": "postgres:14",
+      "deadline": "2026-11-12",
+      "first_break_date": "2026-11-12",
+      "first_break_dimension": "time",
+      "first_break_users": 10000,
+      "action": "Upgrade to PostgreSQL 17 or newer before 2026-11-12."
+    }
+  ],
+  "assumptions": [
+    "REAL DATA: every EOL / retirement date comes from the embedded table (endoflife.date and vendor lifecycle pages, cited in SOURCES.md). Items with no known date are listed under 'cannot_project' — their dates were not guessed, and no break threshold is computed for them.",
+    "PROJECTION: users grow 35%/year from 10,000 users; traffic grows at the same rate from 50.0 rps (rps(t) = rps0 * (1+growth)^t). Data grows 50%/year from 20.0 GB.",
+    "PROJECTION: one as-is stack sustains 1000.0 rps before scale-out is required (load-test assumption — override with --mega-rps-capacity). Scaling an EOL runtime means running more unpatched instances, so the safe ceiling is the current capacity.",
+    "PROJECTION: storage needs a tier migration at 500.0 GB (--mega-data-cap-gb); CI sustains {params.ci_capacity} builds/day from 20.0 today, growing with users (--mega-ci-capacity).",
+    "MODEL: failure probability per request = min(0.5, 0.001 + 0.02 per expired runtime + 0.01 per expired action/runner). Not measured — a model. Seeded RNG jitters it +/-10% per persona-year (seed 42); same seed reproduces the same numbers.",
+    "REAL DATA: open CVEs come from OSV.dev for dependencies with an exact version. They weigh on the failure probability: +0.04 per critical CVE, +0.02 per high CVE, +0.005 per medium CVE, +0.005 per unrated CVE (no severity published, common for Go advisories — the hole is real, only its rating is missing). A critical CVE weighs twice an expired runtime, because it is a known hole today, not a future date. CVE counts stay open until the dependency is upgraded; no CVE is ever assumed fixed.",
+    "MODEL: migration costs runtime 16h, base-image 4h, action 2h, runner 2h, dependency 8h on time; late multiplier 1.0x on time, 1.5x one year late, 2.5x two years late (+1.0x/year after); 0.5 incidents/year per expired item at 24 engineer-hours each; $50.0/hour.",
+    "PROJECTION: beyond the last known EOL date in the table, no future release cycle is assumed. A runtime that is 'OK' today can still gain an EOL date later — the table only knows what vendors published."
+  ]
+}

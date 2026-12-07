@@ -19,7 +19,7 @@ from .report import (display_name, migration_groups, render_html,
                      render_json, render_markdown, risk_for,
                      sort_for_migration, summary_counts)
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 
 
 def parse_as_of(text):
@@ -201,6 +201,49 @@ def main(argv=None):
     try:
         findings, skipped = detect(local_path)
 
+        # v6: OSV.dev vulnerability check for exact-version
+        # dependencies (pinned or locked). Ranges are never queried.
+        osv_totals = None
+        if args.offline:
+            for finding in findings:
+                if finding.kind == "dependency":
+                    finding.vuln_status = ("not-pinned" if not finding.exact_version
+                                           else "unavailable")
+            print("OSV check skipped (--offline) - EOL data only.")
+        else:
+            from .osv import query_osv, summarize_osv
+            packages = []
+            for finding in findings:
+                if finding.kind != "dependency":
+                    continue
+                if not finding.exact_version:
+                    finding.vuln_status = "not-pinned"
+                elif finding.ecosystem:
+                    packages.append({"ecosystem": finding.ecosystem,
+                                     "name": finding.name,
+                                     "version": finding.exact_version})
+            try:
+                results = query_osv(packages)
+                osv_totals = summarize_osv(results)
+                for finding in findings:
+                    if finding.kind != "dependency" or not finding.exact_version:
+                        continue
+                    key = (finding.ecosystem, finding.name, finding.exact_version)
+                    result = results.get(key)
+                    if result is None:
+                        finding.vuln_status = "unavailable"
+                    else:
+                        finding.vuln_status = result["status"]
+                        finding.vulns = result.get("vulns", [])
+                if osv_totals["packages_unavailable"]:
+                    print(f"OSV check: {osv_totals['packages_unavailable']} package(s) could not be "
+                          "checked (network or unknown to OSV) - showing EOL data only for them.")
+            except Exception as exc:  # noqa: BLE001 - OSV must never break the scan
+                print(f"OSV check unavailable ({exc}) - showing EOL data only.")
+                for finding in findings:
+                    if finding.kind == "dependency" and finding.exact_version:
+                        finding.vuln_status = "unavailable"
+
         counts = summary_counts(findings, as_of)
         ordered = sort_for_migration(findings, as_of)
 
@@ -223,6 +266,32 @@ def main(argv=None):
         if unknown:
             print()
             print(f"{len(unknown)} items have no known EOL date (not guessed) - see the full report.")
+        if osv_totals is not None:
+            print()
+            not_pinned = sum(1 for f in findings
+                             if f.kind == "dependency" and not f.exact_version)
+            capped = ""
+            if osv_totals.get("packages_capped"):
+                capped = (f" ({osv_totals['packages_capped']} exact-version packages "
+                          "not checked - cap reached; re-run with a smaller scope or "
+                          "a lockfile subset)")
+            print(f"Vulnerabilities (OSV.dev): {osv_totals['packages_checked']} packages checked, "
+                  f"{osv_totals['packages_vulnerable']} vulnerable, "
+                  f"{osv_totals['vulns_total']} open CVEs "
+                  f"({osv_totals['critical']} critical, {osv_totals['high']} high, "
+                  f"{osv_totals['medium']} medium){capped}")
+            if not_pinned:
+                print(f"  {not_pinned} dependencies are ranges, not pinned versions - "
+                      "install/lock them to check for CVEs.")
+            vulnerable = [f for f in findings if f.kind == "dependency" and f.vulns]
+            for finding in sorted(vulnerable, key=lambda f: f.name)[:10]:
+                worst = sorted(finding.vulns, key=lambda v: {"critical": 0, "high": 1, "medium": 2, "low": 3, "unknown": 4}.get(v["severity"], 4))
+                top = worst[0]
+                fixed = f" - fixed in {top['fixed_version']}" if top.get("fixed_version") else " - no fix published"
+                print(f"  {finding.name} {finding.exact_version}: {len(finding.vulns)} CVE(s), "
+                      f"worst {top['id']} [{top['severity']}]" + fixed)
+            if len(vulnerable) > 10:
+                print(f"  ... and {len(vulnerable) - 10} more vulnerable packages (see the full report).")
         if skipped:
             print()
             for item in skipped:
@@ -264,7 +333,8 @@ def main(argv=None):
                 mega_params.validate()
             except ValueError as exc:
                 raise SystemExit(f"--mega-audit: {exc}")
-            mega = run_mega_audit(findings, as_of, mega_params, label)
+            mega = run_mega_audit(findings, as_of, mega_params, label,
+                                  vuln_totals=osv_totals)
             print()
             print(render_mega_console(mega))
             if args.mega_md:
@@ -313,6 +383,17 @@ def main(argv=None):
                 applied = True
                 print(f"Applied {changed} file(s).")
                 after_findings, _after_skipped = detect(local_path)
+                # Re-attach the OSV data to the re-scanned findings so
+                # the after-fix report keeps it (same package+version).
+                osv_by_key = {(f.ecosystem, f.name, f.exact_version): f
+                              for f in findings if f.kind == "dependency"}
+                for after in after_findings:
+                    if after.kind != "dependency":
+                        continue
+                    before = osv_by_key.get((after.ecosystem, after.name, after.exact_version))
+                    if before is not None:
+                        after.vulns = before.vulns
+                        after.vuln_status = before.vuln_status
                 after_counts = summary_counts(after_findings, as_of)
                 print()
                 print(f"Before: {counts['expired']} expired, {counts['red']} high, "

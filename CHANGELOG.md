@@ -1,5 +1,45 @@
 # Changelog
 
+## 0.6.0 — 2026-12-07
+
+- **Real vulnerabilities via OSV.dev** — every dependency with an
+  exact pinned or locked version is checked against
+  `https://api.osv.dev/v1/querybatch` (free, no key, batched, cached
+  7 days in `~/.cache/repo-time-machine/osv.json`). Each open CVE
+  comes with CVE/GHSA id, severity (database label, or a CVSS v3
+  base score computed from the published vector), and the version
+  that fixes it. Same CVE returned twice (GHSA + PYSEC records) is
+  deduped; a 40-hex commit hash is never reported as a fix version.
+  Batch failure falls back to one query per package; a network
+  failure never breaks the scan. `--offline` skips it. Ranges are
+  never treated as versions.
+- **Lockfiles** — `package-lock.json`, `Pipfile.lock`,
+  `poetry.lock`, `Gemfile.lock`, `go.sum` resolve exact installed
+  versions, including transitive dependencies (a `go.sum` `/go.mod`
+  hash line is not a version — fixed). Manifest ranges stay
+  "not pinned, cannot check".
+- **Six more EOL ecosystems** — Java (Oracle JDK), .NET,
+  PostgreSQL, MySQL, Redis, nginx (stable branches only), dates
+  verified live against endoflife.date 2026-12-07 and cited in
+  `SOURCES.md`. Detected from Dockerfiles, compose files, `pom.xml`,
+  `.java-version`.
+- **Mega audit fed by real CVEs** — the failure probability now
+  weighs open CVEs (+0.04 critical, +0.02 high, +0.005 medium,
+  +0.005 unrated). Fixed a real bug found while testing: the audit
+  read the CVE total from the wrong key (`vulns_total` vs `total`)
+  and reported 0 open CVEs. Also fixed the cost line printing
+  "Nonex" when there is nothing dated to migrate.
+- **Verified against real repos** — express, flask, gin, axios
+  (cloned 2026-12-07), online + offline, `--fix --dry-run`,
+  `--json`, `--security`, `--mega-audit`: no crashes, no tracebacks.
+  Real results: gin 36 packages checked, 8 open CVEs; axios 500
+  checked (144 capped), 1 CVE; express 8 checked, 1 CVE (hbs
+  4.4.0 → CVE-2021-32822, no fix published); flask 0 checked — all
+  6 dependencies are ranges, reported honestly. Kitchen-sink demo
+  in `examples/v6-demo/`: 7 expired, 20 unique CVEs.
+- Tests: 83 → 103, all passing (OSV with mocked responses, no
+  network in tests).
+
 ## 0.5.0 — 2026-12-07
 
 - **Mega audit (`--mega-audit`)** — projects the repo +1/+2/+3/+5 years
