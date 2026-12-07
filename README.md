@@ -206,13 +206,17 @@ The two compile failures are pre-existing broken files in the
 sample (`broken.py`, `bad.js`) — reported before and after, not
 hidden, and not caused by the fix.
 
-**menuya-hq-bot:** the v3 demo on the real repo was blocked by an
-execution-risk check on the fresh clone, so it was not faked:
-`examples/v3-menuya-hq-bot/` holds only the previously verified
-before-scan (10 items, 2 expired) and a `NOTES.md` with the exact
-commands to re-run it once the owner gives explicit go-ahead.
-The v2 real-clone fix (checkout v4 → v7, expired 2 → 0) already
-proved the fix on that repo.
+**menuya-hq-bot:** the v3 demo on the real repo was first blocked by an
+execution-risk check on the fresh clone, so it was not faked at that
+time. With the owner's explicit go-ahead, it was then run for real
+on that clone (`examples/v3-menuya-hq-bot/`, no git commands inside
+the clone, no repo code executed, only text edits + `py_compile`):
+checkout v4 → v7 in both vigilante workflows, **expired 2 → 0**,
+blast radius 2 files / 2 references, security HIGH (removed Node
+runtime), future-test Python 3/3 compiled OK before and after,
+test suite: none found in that repo (stated plainly, not faked),
+and a complete `PR.md` + `changes.patch` bundle. Nothing was pushed
+to the real repo — the fix lives only in the local copy.
 
 ## Risk levels
 
