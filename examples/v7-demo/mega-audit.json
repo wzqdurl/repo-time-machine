@@ -1,0 +1,930 @@
+{
+  "tool": "repo-time-machine",
+  "version": "0.7.0",
+  "audit": "mega-audit",
+  "target": "/tmp/v7-demo",
+  "as_of": "2026-12-07",
+  "horizon_years": 5,
+  "seed": 42,
+  "parameters": {
+    "users_initial": 10000,
+    "growth_per_year": 0.35,
+    "rps_initial": 50.0,
+    "data_gb_initial": 20.0,
+    "data_growth_per_year": 0.5,
+    "rps_capacity": 1000.0,
+    "data_cap_gb": 500.0,
+    "ci_capacity_builds_per_day": 200.0,
+    "builds_per_day_initial": 20.0,
+    "hourly_rate_usd": 50.0
+  },
+  "timeline": [
+    {
+      "year": 1,
+      "date": "2027-12-07",
+      "users": 13500,
+      "rps": 67.5,
+      "data_gb": 30.0,
+      "expired_total": 8,
+      "expired_already_before": 8,
+      "newly_expired": [],
+      "unpatched_days_total": 6844,
+      "open_cves": 0,
+      "critical_cves": 0,
+      "failure_probability_per_request": 0.221,
+      "rps_saturated": false,
+      "data_cap_reached": false,
+      "ci_saturated": false
+    },
+    {
+      "year": 2,
+      "date": "2028-12-07",
+      "users": 18225,
+      "rps": 91.1,
+      "data_gb": 45.0,
+      "expired_total": 9,
+      "expired_already_before": 8,
+      "newly_expired": [
+        "GitHub API 2022-11-28"
+      ],
+      "unpatched_days_total": 10044,
+      "open_cves": 0,
+      "critical_cves": 0,
+      "failure_probability_per_request": 0.251,
+      "rps_saturated": false,
+      "data_cap_reached": false,
+      "ci_saturated": false
+    },
+    {
+      "year": 3,
+      "date": "2029-12-07",
+      "users": 24604,
+      "rps": 123.0,
+      "data_gb": 67.5,
+      "expired_total": 9,
+      "expired_already_before": 8,
+      "newly_expired": [],
+      "unpatched_days_total": 13329,
+      "open_cves": 0,
+      "critical_cves": 0,
+      "failure_probability_per_request": 0.251,
+      "rps_saturated": false,
+      "data_cap_reached": false,
+      "ci_saturated": false
+    },
+    {
+      "year": 5,
+      "date": "2031-12-07",
+      "users": 44840,
+      "rps": 224.2,
+      "data_gb": 151.9,
+      "expired_total": 9,
+      "expired_already_before": 8,
+      "newly_expired": [],
+      "unpatched_days_total": 19899,
+      "open_cves": 0,
+      "critical_cves": 0,
+      "failure_probability_per_request": 0.251,
+      "rps_saturated": false,
+      "data_cap_reached": false,
+      "ci_saturated": false
+    }
+  ],
+  "break_table": [
+    {
+      "item": "OpenAI model gpt-3.5-turbo-0301",
+      "kind": "api",
+      "source": "app.py",
+      "eol": "2024-09-13",
+      "cves": {
+        "total": 0,
+        "by_severity": {},
+        "worst_severity": null,
+        "fixed_in": []
+      },
+      "time_break_days": -815,
+      "time_break_months": -26.8,
+      "time_break": "already broken",
+      "load_break_users": null,
+      "load_break_rps": null,
+      "load_break_date": null,
+      "load_break": "no load threshold modelled",
+      "first_break": "time",
+      "first_break_date": "2024-09-13",
+      "first_break_days_from_now": -815,
+      "first_break_users": 10000,
+      "first_break_rps": 50.0,
+      "how_it_breaks": "Migrate to gpt-3.5-turbo before 2024-09-13 — after that date requests to gpt-3.5-turbo-0301 fail. --fix never changes model strings; change it yourself and test the new model."
+    },
+    {
+      "item": "service proxy (nginx:1.26-alpine)",
+      "kind": "service",
+      "source": "docker-compose.yml",
+      "eol": "2025-04-23",
+      "cves": {
+        "total": 0,
+        "by_severity": {},
+        "worst_severity": null,
+        "fixed_in": []
+      },
+      "time_break_days": -593,
+      "time_break_months": -19.5,
+      "time_break": "already broken",
+      "load_break_users": null,
+      "load_break_rps": null,
+      "load_break_date": null,
+      "load_break": "no load threshold modelled",
+      "first_break": "time",
+      "first_break_date": "2025-04-23",
+      "first_break_days_from_now": -593,
+      "first_break_users": 10000,
+      "first_break_rps": 50.0,
+      "how_it_breaks": "Upgrade to nginx 1.28 (stable until 2026-04-14) or newer before 2025-04-23."
+    },
+    {
+      "item": "Node.js 18",
+      "kind": "runtime",
+      "source": "package.json, Dockerfile",
+      "eol": "2025-04-30",
+      "cves": {
+        "total": 0,
+        "by_severity": {},
+        "worst_severity": null,
+        "fixed_in": []
+      },
+      "time_break_days": -586,
+      "time_break_months": -19.3,
+      "time_break": "already broken",
+      "load_break_users": 200000,
+      "load_break_rps": 1000.0,
+      "load_break_date": "2036-11-30",
+      "load_break": "breaks at 200,000 users / 1000.0 rps",
+      "first_break": "time",
+      "first_break_date": "2025-04-30",
+      "first_break_days_from_now": -586,
+      "first_break_users": 10000,
+      "first_break_rps": 50.0,
+      "how_it_breaks": "Upgrade to Node 24 (LTS until 2028-04-30) or Node 26 before 2025-04-30."
+    },
+    {
+      "item": "Angular 17",
+      "kind": "framework",
+      "source": "package.json",
+      "eol": "2025-05-15",
+      "cves": {
+        "total": 0,
+        "by_severity": {},
+        "worst_severity": null,
+        "fixed_in": []
+      },
+      "time_break_days": -571,
+      "time_break_months": -18.8,
+      "time_break": "already broken",
+      "load_break_users": null,
+      "load_break_rps": null,
+      "load_break_date": null,
+      "load_break": "no load threshold modelled",
+      "first_break": "time",
+      "first_break_date": "2025-05-15",
+      "first_break_days_from_now": -571,
+      "first_break_users": 10000,
+      "first_break_rps": 50.0,
+      "how_it_breaks": "Upgrade to Angular 22 before 2025-05-15 — after that date the vendor stops shipping fixes for Angular 17. --fix never changes framework versions."
+    },
+    {
+      "item": "Anthropic model claude-2.0",
+      "kind": "api",
+      "source": "app.py",
+      "eol": "2025-07-21",
+      "cves": {
+        "total": 0,
+        "by_severity": {},
+        "worst_severity": null,
+        "fixed_in": []
+      },
+      "time_break_days": -504,
+      "time_break_months": -16.6,
+      "time_break": "already broken",
+      "load_break_users": null,
+      "load_break_rps": null,
+      "load_break_date": null,
+      "load_break": "no load threshold modelled",
+      "first_break": "time",
+      "first_break_date": "2025-07-21",
+      "first_break_days_from_now": -504,
+      "first_break_users": 10000,
+      "first_break_rps": 50.0,
+      "how_it_breaks": "Migrate to claude-opus-4-8 before 2025-07-21 — after that date requests to claude-2.0 fail. --fix never changes model strings; change it yourself and test the new model."
+    },
+    {
+      "item": "Django 4.2",
+      "kind": "framework",
+      "source": "requirements.txt",
+      "eol": "2026-04-07",
+      "cves": {
+        "total": 0,
+        "by_severity": {},
+        "worst_severity": null,
+        "fixed_in": []
+      },
+      "time_break_days": -244,
+      "time_break_months": -8.0,
+      "time_break": "already broken",
+      "load_break_users": null,
+      "load_break_rps": null,
+      "load_break_date": null,
+      "load_break": "no load threshold modelled",
+      "first_break": "time",
+      "first_break_date": "2026-04-07",
+      "first_break_days_from_now": -244,
+      "first_break_users": 10000,
+      "first_break_rps": 50.0,
+      "how_it_breaks": "Upgrade to Django 5.2 LTS before 2026-04-07 — after that date the vendor stops shipping fixes for Django 4.2. --fix never changes framework versions."
+    },
+    {
+      "item": "service db (postgres:14)",
+      "kind": "service",
+      "source": "docker-compose.yml",
+      "eol": "2026-11-12",
+      "cves": {
+        "total": 0,
+        "by_severity": {},
+        "worst_severity": null,
+        "fixed_in": []
+      },
+      "time_break_days": -25,
+      "time_break_months": -0.8,
+      "time_break": "already broken",
+      "load_break_users": null,
+      "load_break_rps": null,
+      "load_break_date": null,
+      "load_break": "no load threshold modelled",
+      "first_break": "time",
+      "first_break_date": "2026-11-12",
+      "first_break_days_from_now": -25,
+      "first_break_users": 10000,
+      "first_break_rps": 50.0,
+      "how_it_breaks": "Upgrade to PostgreSQL 17 or newer before 2026-11-12."
+    },
+    {
+      "item": "GitHub API 2022-11-28",
+      "kind": "api",
+      "source": "pay.js",
+      "eol": "2028-03-10",
+      "cves": {
+        "total": 0,
+        "by_severity": {},
+        "worst_severity": null,
+        "fixed_in": []
+      },
+      "time_break_days": 459,
+      "time_break_months": 15.1,
+      "time_break": "breaks in 459 days",
+      "load_break_users": null,
+      "load_break_rps": null,
+      "load_break_date": null,
+      "load_break": "no load threshold modelled",
+      "first_break": "time",
+      "first_break_date": "2028-03-10",
+      "first_break_days_from_now": 459,
+      "first_break_users": 14581,
+      "first_break_rps": 72.9,
+      "how_it_breaks": "Move to API version 2026-03-10 before 2028-03-10. --fix never changes API versions."
+    }
+  ],
+  "first_break": {
+    "item": "OpenAI model gpt-3.5-turbo-0301",
+    "kind": "api",
+    "dimension": "time",
+    "date": "2024-09-13",
+    "days_from_now": -815,
+    "months_from_now": -26.8,
+    "users": 10000,
+    "rps": 50.0,
+    "how_it_breaks": "Migrate to gpt-3.5-turbo before 2024-09-13 — after that date requests to gpt-3.5-turbo-0301 fail. --fix never changes model strings; change it yourself and test the new model."
+  },
+  "vulnerabilities": {
+    "total": 0,
+    "critical": 0,
+    "high": 0,
+    "medium": 0,
+    "low": 0,
+    "unknown": 0
+  },
+  "cannot_project": [
+    {
+      "item": "@angular/core ^17.3.0",
+      "kind": "dependency",
+      "source": "package.json",
+      "reason": "No EOL date known — verify upstream; no time or load break threshold computed."
+    },
+    {
+      "item": "Django ==4.2.5",
+      "kind": "dependency",
+      "source": "requirements.txt",
+      "reason": "No EOL date known — verify upstream; no time or load break threshold computed."
+    },
+    {
+      "item": "service cache (redis:latest)",
+      "kind": "service",
+      "source": "docker-compose.yml",
+      "reason": "No EOL date known — verify upstream; no time or load break threshold computed."
+    },
+    {
+      "item": "service web (build)",
+      "kind": "service",
+      "source": "docker-compose.yml",
+      "reason": "No EOL date known — verify upstream; no time or load break threshold computed."
+    },
+    {
+      "item": "OpenAI model gpt-4o",
+      "kind": "api",
+      "source": "app.py",
+      "reason": "No EOL date known — verify upstream; no time or load break threshold computed."
+    },
+    {
+      "item": "Stripe API 2024-06-20",
+      "kind": "api",
+      "source": "pay.js",
+      "reason": "No EOL date known — verify upstream; no time or load break threshold computed."
+    }
+  ],
+  "saturation": {
+    "rps_capacity": {
+      "limit_rps": 1000.0,
+      "years_from_now": 9.98,
+      "date": "2036-11-30",
+      "users_at_saturation": 200000
+    },
+    "data_cap": {
+      "limit_gb": 500.0,
+      "years_from_now": 7.94,
+      "date": "2034-11-15",
+      "users_at_saturation": 108314
+    },
+    "ci_capacity": {
+      "limit_builds_per_day": 200.0,
+      "years_from_now": 7.67,
+      "date": "2034-08-09",
+      "users_at_saturation": 100000
+    }
+  },
+  "security_windows": [
+    {
+      "item": "OpenAI model gpt-3.5-turbo-0301",
+      "eol": "2024-09-13",
+      "windows": [
+        {
+          "year": 1,
+          "date": "2027-12-07",
+          "unpatched_days": 1180,
+          "severity": "critical"
+        },
+        {
+          "year": 2,
+          "date": "2028-12-07",
+          "unpatched_days": 1546,
+          "severity": "critical"
+        },
+        {
+          "year": 3,
+          "date": "2029-12-07",
+          "unpatched_days": 1911,
+          "severity": "critical"
+        },
+        {
+          "year": 5,
+          "date": "2031-12-07",
+          "unpatched_days": 2641,
+          "severity": "critical"
+        }
+      ],
+      "note": "After EOL the vendor stops shipping security fixes for this version — known vulnerabilities in it are not patched."
+    },
+    {
+      "item": "service proxy (nginx:1.26-alpine)",
+      "eol": "2025-04-23",
+      "windows": [
+        {
+          "year": 1,
+          "date": "2027-12-07",
+          "unpatched_days": 958,
+          "severity": "critical"
+        },
+        {
+          "year": 2,
+          "date": "2028-12-07",
+          "unpatched_days": 1324,
+          "severity": "critical"
+        },
+        {
+          "year": 3,
+          "date": "2029-12-07",
+          "unpatched_days": 1689,
+          "severity": "critical"
+        },
+        {
+          "year": 5,
+          "date": "2031-12-07",
+          "unpatched_days": 2419,
+          "severity": "critical"
+        }
+      ],
+      "note": "After EOL the vendor stops shipping security fixes for this version — known vulnerabilities in it are not patched."
+    },
+    {
+      "item": "Node.js 18",
+      "eol": "2025-04-30",
+      "windows": [
+        {
+          "year": 1,
+          "date": "2027-12-07",
+          "unpatched_days": 951,
+          "severity": "critical"
+        },
+        {
+          "year": 2,
+          "date": "2028-12-07",
+          "unpatched_days": 1317,
+          "severity": "critical"
+        },
+        {
+          "year": 3,
+          "date": "2029-12-07",
+          "unpatched_days": 1682,
+          "severity": "critical"
+        },
+        {
+          "year": 5,
+          "date": "2031-12-07",
+          "unpatched_days": 2412,
+          "severity": "critical"
+        }
+      ],
+      "note": "After EOL the vendor stops shipping security fixes for this version — known vulnerabilities in it are not patched."
+    },
+    {
+      "item": "Angular 17",
+      "eol": "2025-05-15",
+      "windows": [
+        {
+          "year": 1,
+          "date": "2027-12-07",
+          "unpatched_days": 936,
+          "severity": "critical"
+        },
+        {
+          "year": 2,
+          "date": "2028-12-07",
+          "unpatched_days": 1302,
+          "severity": "critical"
+        },
+        {
+          "year": 3,
+          "date": "2029-12-07",
+          "unpatched_days": 1667,
+          "severity": "critical"
+        },
+        {
+          "year": 5,
+          "date": "2031-12-07",
+          "unpatched_days": 2397,
+          "severity": "critical"
+        }
+      ],
+      "note": "After EOL the vendor stops shipping security fixes for this version — known vulnerabilities in it are not patched."
+    },
+    {
+      "item": "Anthropic model claude-2.0",
+      "eol": "2025-07-21",
+      "windows": [
+        {
+          "year": 1,
+          "date": "2027-12-07",
+          "unpatched_days": 869,
+          "severity": "critical"
+        },
+        {
+          "year": 2,
+          "date": "2028-12-07",
+          "unpatched_days": 1235,
+          "severity": "critical"
+        },
+        {
+          "year": 3,
+          "date": "2029-12-07",
+          "unpatched_days": 1600,
+          "severity": "critical"
+        },
+        {
+          "year": 5,
+          "date": "2031-12-07",
+          "unpatched_days": 2330,
+          "severity": "critical"
+        }
+      ],
+      "note": "After EOL the vendor stops shipping security fixes for this version — known vulnerabilities in it are not patched."
+    },
+    {
+      "item": "Django 4.2",
+      "eol": "2026-04-07",
+      "windows": [
+        {
+          "year": 1,
+          "date": "2027-12-07",
+          "unpatched_days": 609,
+          "severity": "critical"
+        },
+        {
+          "year": 2,
+          "date": "2028-12-07",
+          "unpatched_days": 975,
+          "severity": "critical"
+        },
+        {
+          "year": 3,
+          "date": "2029-12-07",
+          "unpatched_days": 1340,
+          "severity": "critical"
+        },
+        {
+          "year": 5,
+          "date": "2031-12-07",
+          "unpatched_days": 2070,
+          "severity": "critical"
+        }
+      ],
+      "note": "After EOL the vendor stops shipping security fixes for this version — known vulnerabilities in it are not patched."
+    },
+    {
+      "item": "service db (postgres:14)",
+      "eol": "2026-11-12",
+      "windows": [
+        {
+          "year": 1,
+          "date": "2027-12-07",
+          "unpatched_days": 390,
+          "severity": "critical"
+        },
+        {
+          "year": 2,
+          "date": "2028-12-07",
+          "unpatched_days": 756,
+          "severity": "critical"
+        },
+        {
+          "year": 3,
+          "date": "2029-12-07",
+          "unpatched_days": 1121,
+          "severity": "critical"
+        },
+        {
+          "year": 5,
+          "date": "2031-12-07",
+          "unpatched_days": 1851,
+          "severity": "critical"
+        }
+      ],
+      "note": "After EOL the vendor stops shipping security fixes for this version — known vulnerabilities in it are not patched."
+    },
+    {
+      "item": "GitHub API 2022-11-28",
+      "eol": "2028-03-10",
+      "windows": [
+        {
+          "year": 2,
+          "date": "2028-12-07",
+          "unpatched_days": 272,
+          "severity": "high"
+        },
+        {
+          "year": 3,
+          "date": "2029-12-07",
+          "unpatched_days": 637,
+          "severity": "critical"
+        },
+        {
+          "year": 5,
+          "date": "2031-12-07",
+          "unpatched_days": 1367,
+          "severity": "critical"
+        }
+      ],
+      "note": "After EOL the vendor stops shipping security fixes for this version — known vulnerabilities in it are not patched."
+    }
+  ],
+  "personas": [
+    {
+      "id": "new_user",
+      "name": "New user (sign-up / onboarding)",
+      "share_of_traffic": 0.25,
+      "pattern": "Signs up, installs the client / SDK, runs the first commands.",
+      "breaks_first": "Expired runtimes: the install or first run fails (dependency refuses to install on the old runtime, or the binary no longer runs).",
+      "years": [
+        {
+          "year": 1,
+          "date": "2027-12-07",
+          "users": 13500,
+          "requests_per_day": 1458000,
+          "failure_probability": 0.2272,
+          "failed_requests_per_day": 331203,
+          "impact": "Outage-scale breakage: tens of thousands of failed requests a day — the product is effectively down for this persona."
+        },
+        {
+          "year": 2,
+          "date": "2028-12-07",
+          "users": 18225,
+          "requests_per_day": 1968300,
+          "failure_probability": 0.2272,
+          "failed_requests_per_day": 447110,
+          "impact": "Outage-scale breakage: tens of thousands of failed requests a day — the product is effectively down for this persona."
+        },
+        {
+          "year": 3,
+          "date": "2029-12-07",
+          "users": 24604,
+          "requests_per_day": 2657205,
+          "failure_probability": 0.2397,
+          "failed_requests_per_day": 636949,
+          "impact": "Outage-scale breakage: tens of thousands of failed requests a day — the product is effectively down for this persona."
+        },
+        {
+          "year": 5,
+          "date": "2031-12-07",
+          "users": 44840,
+          "requests_per_day": 4842756,
+          "failure_probability": 0.2371,
+          "failed_requests_per_day": 1148243,
+          "impact": "Outage-scale breakage: tens of thousands of failed requests a day — the product is effectively down for this persona."
+        }
+      ]
+    },
+    {
+      "id": "power_user",
+      "name": "Power user (heavy daily use)",
+      "share_of_traffic": 0.35,
+      "pattern": "Uses the product every day, many requests, relies on it working.",
+      "breaks_first": "Load saturation and unpatched runtimes: errors and latency grow as traffic passes capacity on an unsupported stack.",
+      "years": [
+        {
+          "year": 1,
+          "date": "2027-12-07",
+          "users": 13500,
+          "requests_per_day": 2041200,
+          "failure_probability": 0.2315,
+          "failed_requests_per_day": 472440,
+          "impact": "Outage-scale breakage: tens of thousands of failed requests a day — the product is effectively down for this persona."
+        },
+        {
+          "year": 2,
+          "date": "2028-12-07",
+          "users": 18225,
+          "requests_per_day": 2755620,
+          "failure_probability": 0.2599,
+          "failed_requests_per_day": 716104,
+          "impact": "Outage-scale breakage: tens of thousands of failed requests a day — the product is effectively down for this persona."
+        },
+        {
+          "year": 3,
+          "date": "2029-12-07",
+          "users": 24604,
+          "requests_per_day": 3720087,
+          "failure_probability": 0.2707,
+          "failed_requests_per_day": 1006981,
+          "impact": "Outage-scale breakage: tens of thousands of failed requests a day — the product is effectively down for this persona."
+        },
+        {
+          "year": 5,
+          "date": "2031-12-07",
+          "users": 44840,
+          "requests_per_day": 6779859,
+          "failure_probability": 0.2303,
+          "failed_requests_per_day": 1561160,
+          "impact": "Outage-scale breakage: tens of thousands of failed requests a day — the product is effectively down for this persona."
+        }
+      ]
+    },
+    {
+      "id": "integrator",
+      "name": "Integrator / API consumer",
+      "share_of_traffic": 0.25,
+      "pattern": "Calls the API from their own system, pins a client version, runs CI against it.",
+      "breaks_first": "Expired Actions / runners: CI breaks first — workflows fail on a removed runtime, releases stop shipping.",
+      "years": [
+        {
+          "year": 1,
+          "date": "2027-12-07",
+          "users": 13500,
+          "requests_per_day": 1458000,
+          "failure_probability": 0.2175,
+          "failed_requests_per_day": 317186,
+          "impact": "Outage-scale breakage: tens of thousands of failed requests a day — the product is effectively down for this persona."
+        },
+        {
+          "year": 2,
+          "date": "2028-12-07",
+          "users": 18225,
+          "requests_per_day": 1968300,
+          "failure_probability": 0.2274,
+          "failed_requests_per_day": 447583,
+          "impact": "Outage-scale breakage: tens of thousands of failed requests a day — the product is effectively down for this persona."
+        },
+        {
+          "year": 3,
+          "date": "2029-12-07",
+          "users": 24604,
+          "requests_per_day": 2657205,
+          "failure_probability": 0.2369,
+          "failed_requests_per_day": 629427,
+          "impact": "Outage-scale breakage: tens of thousands of failed requests a day — the product is effectively down for this persona."
+        },
+        {
+          "year": 5,
+          "date": "2031-12-07",
+          "users": 44840,
+          "requests_per_day": 4842756,
+          "failure_probability": 0.2513,
+          "failed_requests_per_day": 1216834,
+          "impact": "Outage-scale breakage: tens of thousands of failed requests a day — the product is effectively down for this persona."
+        }
+      ]
+    },
+    {
+      "id": "admin",
+      "name": "Admin / operator",
+      "share_of_traffic": 0.15,
+      "pattern": "Deploys, patches, watches the dashboards, gets paged.",
+      "breaks_first": "Unpatched security windows: every expired runtime is an incident waiting for a CVE, and the migration becomes an emergency instead of a plan.",
+      "years": [
+        {
+          "year": 1,
+          "date": "2027-12-07",
+          "users": 13500,
+          "requests_per_day": 874800,
+          "failure_probability": 0.2001,
+          "failed_requests_per_day": 175024,
+          "impact": "Outage-scale breakage: tens of thousands of failed requests a day — the product is effectively down for this persona."
+        },
+        {
+          "year": 2,
+          "date": "2028-12-07",
+          "users": 18225,
+          "requests_per_day": 1180980,
+          "failure_probability": 0.2359,
+          "failed_requests_per_day": 278572,
+          "impact": "Outage-scale breakage: tens of thousands of failed requests a day — the product is effectively down for this persona."
+        },
+        {
+          "year": 3,
+          "date": "2029-12-07",
+          "users": 24604,
+          "requests_per_day": 1594323,
+          "failure_probability": 0.2585,
+          "failed_requests_per_day": 412171,
+          "impact": "Outage-scale breakage: tens of thousands of failed requests a day — the product is effectively down for this persona."
+        },
+        {
+          "year": 5,
+          "date": "2031-12-07",
+          "users": 44840,
+          "requests_per_day": 2905654,
+          "failure_probability": 0.2533,
+          "failed_requests_per_day": 735874,
+          "impact": "Outage-scale breakage: tens of thousands of failed requests a day — the product is effectively down for this persona."
+        }
+      ]
+    }
+  ],
+  "costs": {
+    "on_time": {
+      "hours": 84,
+      "usd": 4200.0
+    },
+    "late_by_year": [
+      {
+        "year": 1,
+        "date": "2027-12-07",
+        "migration_hours": 225.4,
+        "expected_incidents": 9.37,
+        "incident_hours": 224.9,
+        "total_hours": 450.2,
+        "usd": 22510.0,
+        "vs_on_time": 5.36
+      },
+      {
+        "year": 2,
+        "date": "2028-12-07",
+        "migration_hours": 304.5,
+        "expected_incidents": 13.75,
+        "incident_hours": 330.0,
+        "total_hours": 634.5,
+        "usd": 31725.0,
+        "vs_on_time": 7.55
+      },
+      {
+        "year": 3,
+        "date": "2029-12-07",
+        "migration_hours": 387.5,
+        "expected_incidents": 18.25,
+        "incident_hours": 437.9,
+        "total_hours": 825.4,
+        "usd": 41270.0,
+        "vs_on_time": 9.83
+      },
+      {
+        "year": 5,
+        "date": "2031-12-07",
+        "migration_hours": 555.3,
+        "expected_incidents": 27.24,
+        "incident_hours": 653.8,
+        "total_hours": 1209.1,
+        "usd": 60455.0,
+        "vs_on_time": 14.39
+      }
+    ]
+  },
+  "migration_plan": [
+    {
+      "step": 1,
+      "item": "OpenAI model gpt-3.5-turbo-0301",
+      "deadline": "2024-09-13",
+      "first_break_date": "2024-09-13",
+      "first_break_dimension": "time",
+      "first_break_users": 10000,
+      "action": "Migrate to gpt-3.5-turbo before 2024-09-13 — after that date requests to gpt-3.5-turbo-0301 fail. --fix never changes model strings; change it yourself and test the new model."
+    },
+    {
+      "step": 2,
+      "item": "service proxy (nginx:1.26-alpine)",
+      "deadline": "2025-04-23",
+      "first_break_date": "2025-04-23",
+      "first_break_dimension": "time",
+      "first_break_users": 10000,
+      "action": "Upgrade to nginx 1.28 (stable until 2026-04-14) or newer before 2025-04-23."
+    },
+    {
+      "step": 3,
+      "item": "Node.js 18",
+      "deadline": "2025-04-30",
+      "first_break_date": "2025-04-30",
+      "first_break_dimension": "time",
+      "first_break_users": 10000,
+      "action": "Upgrade to Node 24 (LTS until 2028-04-30) or Node 26 before 2025-04-30."
+    },
+    {
+      "step": 4,
+      "item": "Angular 17",
+      "deadline": "2025-05-15",
+      "first_break_date": "2025-05-15",
+      "first_break_dimension": "time",
+      "first_break_users": 10000,
+      "action": "Upgrade to Angular 22 before 2025-05-15 — after that date the vendor stops shipping fixes for Angular 17. --fix never changes framework versions."
+    },
+    {
+      "step": 5,
+      "item": "Anthropic model claude-2.0",
+      "deadline": "2025-07-21",
+      "first_break_date": "2025-07-21",
+      "first_break_dimension": "time",
+      "first_break_users": 10000,
+      "action": "Migrate to claude-opus-4-8 before 2025-07-21 — after that date requests to claude-2.0 fail. --fix never changes model strings; change it yourself and test the new model."
+    },
+    {
+      "step": 6,
+      "item": "Django 4.2",
+      "deadline": "2026-04-07",
+      "first_break_date": "2026-04-07",
+      "first_break_dimension": "time",
+      "first_break_users": 10000,
+      "action": "Upgrade to Django 5.2 LTS before 2026-04-07 — after that date the vendor stops shipping fixes for Django 4.2. --fix never changes framework versions."
+    },
+    {
+      "step": 7,
+      "item": "service db (postgres:14)",
+      "deadline": "2026-11-12",
+      "first_break_date": "2026-11-12",
+      "first_break_dimension": "time",
+      "first_break_users": 10000,
+      "action": "Upgrade to PostgreSQL 17 or newer before 2026-11-12."
+    },
+    {
+      "step": 8,
+      "item": "GitHub API 2022-11-28",
+      "deadline": "2028-03-10",
+      "first_break_date": "2028-03-10",
+      "first_break_dimension": "time",
+      "first_break_users": 14581,
+      "action": "Move to API version 2026-03-10 before 2028-03-10. --fix never changes API versions."
+    }
+  ],
+  "assumptions": [
+    "REAL DATA: every EOL / retirement date comes from the embedded table (endoflife.date and vendor lifecycle pages, cited in SOURCES.md). Items with no known date are listed under 'cannot_project' — their dates were not guessed, and no break threshold is computed for them.",
+    "PROJECTION: users grow 35%/year from 10,000 users; traffic grows at the same rate from 50.0 rps (rps(t) = rps0 * (1+growth)^t). Data grows 50%/year from 20.0 GB.",
+    "PROJECTION: one as-is stack sustains 1000.0 rps before scale-out is required (load-test assumption — override with --mega-rps-capacity). Scaling an EOL runtime means running more unpatched instances, so the safe ceiling is the current capacity.",
+    "PROJECTION: storage needs a tier migration at 500.0 GB (--mega-data-cap-gb); CI sustains {params.ci_capacity} builds/day from 20.0 today, growing with users (--mega-ci-capacity).",
+    "MODEL: failure probability per request = min(0.5, 0.001 + 0.02 per expired runtime + 0.01 per expired action/runner + 0.03 per expired API model / framework / service). A retired model weighs more than an expired runtime because it does not degrade — it stops answering. Not measured — a model. Seeded RNG jitters it +/-10% per persona-year (seed 42); same seed reproduces the same numbers.",
+    "REAL DATA: open CVEs come from OSV.dev for dependencies with an exact version. They weigh on the failure probability: +0.04 per critical CVE, +0.02 per high CVE, +0.005 per medium CVE, +0.005 per unrated CVE (no severity published, common for Go advisories — the hole is real, only its rating is missing). A critical CVE weighs twice an expired runtime, because it is a known hole today, not a future date. CVE counts stay open until the dependency is upgraded; no CVE is ever assumed fixed.",
+    "MODEL: migration costs runtime 16h, base-image 4h, action 2h, runner 2h, dependency 8h, api 8h, framework 16h, service 4h on time; late multiplier 1.0x on time, 1.5x one year late, 2.5x two years late (+1.0x/year after); 0.5 incidents/year per expired item at 24 engineer-hours each; $50.0/hour.",
+    "PROJECTION: beyond the last known EOL date in the table, no future release cycle is assumed. A runtime that is 'OK' today can still gain an EOL date later — the table only knows what vendors published."
+  ]
+}

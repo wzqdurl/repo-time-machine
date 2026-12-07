@@ -145,6 +145,83 @@ NGINX_EOL = {
     "1.28": ("2026-04-14", "nginx 1.28 (stable) ends 2026-04-14."),
 }
 
+DJANGO_EOL = {
+    # endoflife.date/api/django.json, fetched 2026-12-07.
+    # Dates are end of extended support (the "eol" field); mainstream
+    # support ends earlier (the "support" field).
+    "3.2": ("2024-04-01", "Django 3.2 LTS extended support ended 2024-04-01."),
+    "4.0": ("2023-04-01", "Django 4.0 extended support ended 2023-04-01."),
+    "4.1": ("2023-12-01", "Django 4.1 extended support ended 2023-12-01."),
+    "4.2": ("2026-04-07", "Django 4.2 LTS extended support ends 2026-04-07."),
+    "5.0": ("2025-04-02", "Django 5.0 extended support ended 2025-04-02."),
+    "5.1": ("2025-12-03", "Django 5.1 extended support ended 2025-12-03."),
+    "5.2": ("2028-04-30", "Django 5.2 LTS extended support ends 2028-04-30."),
+    "6.0": ("2027-04-30", "Django 6.0 extended support ends 2027-04-30."),
+    "6.1": ("2027-12-31", "Django 6.1 extended support ends 2027-12-31."),
+}
+
+LARAVEL_EOL = {
+    # endoflife.date/api/laravel.json, fetched 2026-12-07.
+    "5.5": ("2020-08-30", "Laravel 5.5 LTS ended 2020-08-30."),
+    "5.8": ("2020-02-26", "Laravel 5.8 ended 2020-02-26."),
+    "6": ("2022-09-06", "Laravel 6 LTS ended 2022-09-06."),
+    "7": ("2021-03-03", "Laravel 7 ended 2021-03-03."),
+    "8": ("2023-01-24", "Laravel 8 ended 2023-01-24."),
+    "9": ("2024-02-06", "Laravel 9 ended 2024-02-06."),
+    "10": ("2025-02-04", "Laravel 10 ended 2025-02-04."),
+    "11": ("2026-03-12", "Laravel 11 ended 2026-03-12."),
+    "12": ("2027-02-24", "Laravel 12 ends 2027-02-24."),
+    "13": ("2028-03-17", "Laravel 13 ends 2028-03-17."),
+}
+
+RAILS_EOL = {
+    # endoflife.date/api/rails.json, fetched 2026-12-07.
+    "5.0": ("2018-04-09", "Rails 5.0 ended 2018-04-09."),
+    "5.1": ("2019-08-25", "Rails 5.1 ended 2019-08-25."),
+    "5.2": ("2022-06-01", "Rails 5.2 ended 2022-06-01."),
+    "6.0": ("2023-06-01", "Rails 6.0 ended 2023-06-01."),
+    "6.1": ("2024-10-01", "Rails 6.1 ended 2024-10-01."),
+    "7.0": ("2025-04-01", "Rails 7.0 ended 2025-04-01."),
+    "7.1": ("2025-10-01", "Rails 7.1 ended 2025-10-01."),
+    "7.2": ("2026-08-09", "Rails 7.2 ends 2026-08-09."),
+    "8.0": ("2026-11-07", "Rails 8.0 ends 2026-11-07."),
+    "8.1": ("2027-10-10", "Rails 8.1 ends 2027-10-10."),
+}
+
+ANGULAR_EOL = {
+    # endoflife.date/api/angular.json, fetched 2026-12-07.
+    # Dates are end of extended support (the "eol" field); active
+    # support ends earlier (the "support" field).
+    "9": ("2021-08-06", "Angular 9 extended support ended 2021-08-06."),
+    "10": ("2021-12-24", "Angular 10 extended support ended 2021-12-24."),
+    "11": ("2022-05-11", "Angular 11 extended support ended 2022-05-11."),
+    "12": ("2022-11-12", "Angular 12 extended support ended 2022-11-12."),
+    "13": ("2023-05-04", "Angular 13 extended support ended 2023-05-04."),
+    "14": ("2023-11-18", "Angular 14 extended support ended 2023-11-18."),
+    "15": ("2024-05-18", "Angular 15 extended support ended 2024-05-18."),
+    "16": ("2024-11-08", "Angular 16 extended support ended 2024-11-08."),
+    "17": ("2025-05-15", "Angular 17 extended support ended 2025-05-15."),
+    "18": ("2025-11-21", "Angular 18 extended support ended 2025-11-21."),
+    "19": ("2026-05-19", "Angular 19 extended support ended 2026-05-19."),
+    "20": ("2026-11-28", "Angular 20 extended support ended 2026-11-28."),
+    "21": ("2027-06-30", "Angular 21 extended support ends 2027-06-30."),
+    "22": ("2028-06-30", "Angular 22 extended support ends 2028-06-30."),
+}
+
+PHP_EOL = {
+    # endoflife.date/api/php.json, fetched 2026-12-07.
+    # Dates are end of security support (the "eol" field); active
+    # support ends earlier (the "support" field).
+    "7.4": ("2022-11-28", "PHP 7.4 security support ended 2022-11-28."),
+    "8.0": ("2023-11-26", "PHP 8.0 security support ended 2023-11-26."),
+    "8.1": ("2025-12-31", "PHP 8.1 security support ended 2025-12-31."),
+    "8.2": ("2026-12-31", "PHP 8.2 security support ends 2026-12-31."),
+    "8.3": ("2027-12-31", "PHP 8.3 security support ends 2027-12-31."),
+    "8.4": ("2028-12-31", "PHP 8.4 security support ends 2028-12-31."),
+    "8.5": ("2029-12-31", "PHP 8.5 security support ends 2029-12-31."),
+    "8.6": ("2030-12-31", "PHP 8.6 security support ends 2030-12-31."),
+}
+
 # GitHub Actions / runner retirements.
 # These are *retirement* dates (the runtime is removed from runners),
 # not vendor EOL dates. Sources: GitHub changelog 2023-09-22 and
@@ -241,6 +318,11 @@ TABLES = {
     "mysql": MYSQL_EOL,
     "redis": REDIS_EOL,
     "nginx": NGINX_EOL,
+    "django": DJANGO_EOL,
+    "laravel": LARAVEL_EOL,
+    "rails": RAILS_EOL,
+    "angular": ANGULAR_EOL,
+    "php": PHP_EOL,
 }
 
 
@@ -304,7 +386,8 @@ def live_fetch(product, timeout=5):
 
 def refresh_from_live(products=("nodejs", "python", "go", "ubuntu", "ruby",
                                 "oracle-jdk", "dotnetcore", "postgresql",
-                                "mysql", "redis", "nginx"), timeout=5):
+                                "mysql", "redis", "nginx", "django",
+                                "laravel", "rails", "angular", "php"), timeout=5):
     """Fetch live tables and merge them over the embedded ones.
 
     Returns a dict {product: {cycle: (date, note, known)}}. On any
@@ -313,7 +396,9 @@ def refresh_from_live(products=("nodejs", "python", "go", "ubuntu", "ruby",
     mapping = {"nodejs": "node", "python": "python", "go": "go",
                "ubuntu": "ubuntu", "ruby": "ruby", "oracle-jdk": "java",
                "dotnetcore": "dotnet", "postgresql": "postgres",
-               "mysql": "mysql", "redis": "redis", "nginx": "nginx"}
+               "mysql": "mysql", "redis": "redis", "nginx": "nginx",
+               "django": "django", "laravel": "laravel", "rails": "rails",
+               "angular": "angular", "php": "php"}
     merged = {}
     for api_name in products:
         product = mapping[api_name]

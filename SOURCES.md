@@ -134,9 +134,143 @@ sources it cites for them:
 
 ## Live refresh
 
-At runtime the tool tries `https://endoflife.date/api/{nodejs,python,go,ubuntu,ruby,oracle-jdk,dotnetcore,postgresql,mysql,redis,nginx}.json`
+At runtime the tool tries `https://endoflife.date/api/{nodejs,python,go,ubuntu,ruby,oracle-jdk,dotnetcore,postgresql,mysql,redis,nginx,django,laravel,rails,angular,php}.json`
 with a 5-second timeout. Any failure falls back silently to this
 embedded table. `--offline` skips the fetch.
+
+## AI model retirements (v7)
+
+All dates verified **2026-12-07**. The tool only dates models whose
+shutdown was published; a model with no published shutdown date is
+reported as unknown, never guessed. Rolling aliases (`gpt-3.5-turbo`,
+`gpt-4`, `gpt-4o`, `gpt-4-turbo`, `gpt-4o-mini`, `claude-instant`,
+`text-embedding-ada-002`) have no snapshot shutdown date — the
+vendor retires snapshots, not the alias — so they are unknown.
+
+### OpenAI
+
+- Source: https://platform.openai.com/docs/deprecations (lists only
+  upcoming shutdowns; read 2026-12-07) and the historical dates
+  corroborated by multiple secondary sources (OpenAI changelog,
+  provider notices).
+- Dates used:
+  - `text-davinci-003`, `davinci`, `curie`, `babbage`, `ada`,
+    `text-davinci-001`, `text-davinci-002`, `text-davinci-003` —
+    EOL 2024-01-04
+  - `gpt-3.5-turbo-0301`, `gpt-3.5-turbo-0613`,
+    `gpt-3.5-turbo-16k-0613` — EOL 2024-09-13
+  - `gpt-3.5-turbo-instruct` — EOL 2024-01-04
+  - `gpt-4-0314` — EOL 2026-03-26 (first announced 2024-06-13, then
+    extended)
+  - `gpt-4-0613`, `gpt-3.5-turbo-0125`, `gpt-4-turbo-2024-04-09` —
+    EOL 2026-10-23
+  - `gpt-5-2025-08-07`, `gpt-5-mini-2025-08-07`,
+    `gpt-5-nano-2025-08-07` — EOL 2026-12-11
+  - `tts-1`, `tts-1-hd`, `gpt-4o-mini-tts-2025-03-20` — EOL 2027-01-06
+  - `gpt-4o-2024-08-06`, `gpt-4o-2024-11-20`,
+    `gpt-4o-mini-2024-07-18`, `gpt-4.1-2025-04-14`,
+    `gpt-4.1-mini-2025-04-14` — EOL 2027-01-14
+  - `whisper-1` — EOL 2027-02-26
+
+### Anthropic
+
+- Source: https://docs.anthropic.com/en/docs/about-claude/model-deprecations
+  (corroborated by Anthropic's changelog, read 2026-12-07).
+- Dates used:
+  - `claude-instant-1.2` — EOL 2024-11-06
+  - `claude-2.0`, `claude-2.1`, `claude-3-sonnet-20240229` —
+    EOL 2025-07-21
+  - `claude-3-5-sonnet-20240620`, `claude-3-5-sonnet-20241022` —
+    EOL 2025-10-28
+
+### Google Gemini
+
+- Source: Gemini API changelog / Google AI for Developers
+  deprecation notices (multiple sources, read 2026-12-07).
+- Dates used:
+  - `gemini-1.5-pro`, `gemini-1.5-flash`, `gemini-1.5-flash-8b` —
+    EOL 2025-09-29
+
+## API versions (v7)
+
+- **GitHub API.** Source: GitHub REST API versioning docs
+  (https://docs.github.com/en/rest/about-the-rest-api/api-versions).
+  Version `2022-11-28` is supported until **2028-03-10**;
+  `2026-03-10` is the current version with no end of support
+  scheduled. A pinned version header is dated only when GitHub
+  publishes a support end; otherwise it is reported as current.
+- **Stripe API.** Source: Stripe API changelog / versioning docs
+  (https://docs.stripe.com/api/versioning). Stripe publishes **no
+  removal date** for API versions — old versions keep working for
+  existing integrations (monthly versions, twice-yearly majors;
+  current version `2026-11-18.endive` as of the sources). A pinned
+  `Stripe-Version` is therefore detected but never dated; the
+  finding says "check the changelog", never a made-up date.
+- **Not included:** Twilio and SendGrid. No verified retirement
+  dates were found for their API versions on 2026-12-07, so they
+  are not detected at all — a provider is only added when its
+  deprecation is publicly documented.
+
+## Frameworks with a published lifecycle (v7)
+
+- Sources: https://endoflife.date/api/{django,laravel,rails,angular,php}.json
+  (fetched 2026-12-07).
+- Dates used:
+  - Django 3.2 — EOL 2024-04-01; 4.0 — 2023-04-01; 4.1 — 2023-12-01;
+    4.2 LTS — 2026-04-07; 5.0 — 2025-04-02; 5.1 — 2025-12-03;
+    5.2 LTS — 2028-04-30; 6.0 — 2027-04-30; 6.1 — 2027-12-31
+  - Laravel 5.5 — EOL 2020-08-30; 5.8 — 2020-02-26; 6 — 2022-09-06;
+    7 — 2021-03-03; 8 — 2023-01-24; 9 — 2024-02-06; 10 — 2025-02-04;
+    11 — 2026-03-12; 12 — 2027-02-24; 13 — 2028-03-17
+  - Rails 5.0 — EOL 2018-04-09; 5.1 — 2019-08-25; 5.2 — 2022-06-01;
+    6.0 — 2023-06-01; 6.1 — 2024-10-01; 7.0 — 2025-04-01;
+    7.1 — 2025-10-01; 7.2 — 2026-08-09; 8.0 — 2026-11-07;
+    8.1 — 2027-10-10
+  - Angular 9 — EOL 2021-08-06; 10 — 2021-12-24; 11 — 2022-05-11;
+    12 — 2022-11-12; 13 — 2023-05-04; 14 — 2023-11-18;
+    15 — 2024-05-18; 16 — 2024-11-08; 17 — 2025-05-15;
+    18 — 2025-11-21; 19 — 2026-05-19; 20 — 2026-11-28;
+    21 — 2027-06-30; 22 — 2028-06-30
+  - PHP 7.4 — EOL 2022-11-28; 8.0 — 2023-11-26; 8.1 — 2025-12-31;
+    8.2 — 2026-12-31; 8.3 — 2027-12-31; 8.4 — 2028-12-31;
+    8.5 — 2029-12-31; 8.6 — 2030-12-31
+- **React has no EOL** and is deliberately not listed — endoflife.date
+  carries no React lifecycle, so dating it would be invented.
+- **PHP as a runtime** comes from `composer.json` (`php` requirement),
+  not from a framework table; the PHP dates above are the same table.
+
+## Compose services (v7)
+
+Services are detected from `docker-compose.yml` / `.yaml`,
+`docker-compose.*.yml`, `compose.yml` / `compose.*.yml`, by parsing
+the `services:` block (indentation-based, stdlib only — no YAML
+library). Each service's image tag is crossed against the EOL
+tables above (PostgreSQL, MySQL, Redis, nginx, and any other image
+the Dockerfile tables cover). An image with no tag, or `:latest`,
+is reported as **unpinned** — a risk, not a date. A `build:`-only
+service has no versioned image to date; the Dockerfile it builds
+from is checked separately. A service defined identically in
+`compose.yml` and `compose.override.yml` is one finding, with the
+extra file listed. An image from a `$VARIABLE` is skipped and
+recorded (it cannot be resolved without the environment).
+
+## API scanning rules (v7)
+
+- Only files that *call* an API count: model strings are found in
+  `model=` / `model:` assignments, quoted model ids, version
+  headers (`Stripe-Version`, `X-GitHub-Api-Version`,
+  `Anthropic-Version`), and `.env` files. Test, example, fixture,
+  spec and vendored directories are not scanned — mocks would
+  drown the signal.
+- A string is only a model when it looks like one: a table entry,
+  a rolling alias (`gpt-4o`, `gpt-3.5-turbo`, `claude-instant`),
+  or a `prefix-digit` id (`gpt-5-2025-08-07`). A function or
+  variable name that happens to start with `gpt-` (e.g. `gpt_call`
+  in babyagi) is not a model.
+- A file that carries the marker `repo-time-machine: no-api-scan`
+  is skipped from API scanning and listed as skipped: it is a data
+  table of model ids, not usage. The tool's own `apis.py` carries
+  it for that reason.
 
 ## OSV.dev — real vulnerabilities (v6)
 

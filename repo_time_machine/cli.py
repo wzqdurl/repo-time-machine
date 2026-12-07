@@ -19,7 +19,7 @@ from .report import (display_name, migration_groups, render_html,
                      render_json, render_markdown, risk_for,
                      sort_for_migration, summary_counts)
 
-__version__ = "0.6.0"
+__version__ = "0.7.0"
 
 
 def parse_as_of(text):

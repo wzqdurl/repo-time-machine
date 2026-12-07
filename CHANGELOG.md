@@ -1,5 +1,50 @@
 # Changelog
 
+## 0.7.0 — 2026-12-07
+
+- **External APIs in the code** — scans py/js/ts/go/rb source and
+  `.env` files for AI model strings and API version headers
+  (OpenAI, Anthropic, Google Gemini, GitHub API, Stripe). Each
+  finding is dated from a real published shutdown date or reported
+  as unknown: retired models are critical in `--security` (a
+  retired model does not degrade — requests fail outright) and are
+  the first break point in `--mega-audit`. Stripe is detected but
+  never dated — Stripe publishes no removal date. Twilio and
+  SendGrid are not included: no verified retirement dates were
+  found for them, so they are not detected at all.
+- **Compose services** — `docker-compose.yml` / `compose.yml`
+  (including suffixed and override files) parsed by indentation;
+  each service's image is crossed against the EOL tables
+  (postgres, redis, mysql, nginx, …). `latest` / unpinned images
+  are flagged as an explicit risk; `build:`-only services are
+  reported as built-from-source; `$VARIABLE` images are skipped
+  and recorded. The same service in `compose.yml` +
+  `compose.override.yml` is one finding.
+- **Frameworks with a published lifecycle** — Django, Laravel,
+  Rails, Angular and PHP, dates verified live against
+  endoflife.date 2026-12-07 and cited in `SOURCES.md`. React has
+  no EOL and is deliberately not dated. PHP comes from
+  `composer.json`; `composer.lock` is not parsed (documented
+  limitation).
+- **`--fix` never touches API calls or model strings** — only a
+  human who understands the call should change it. Documented in
+  the README and in every API finding's action.
+- **Two real false positives fixed while testing** — `gpt_call`
+  (a function name in babyagi) is not a model id (model strings
+  must be a table entry, a rolling alias, or a `prefix-digit` id),
+  and the tool's own data tables are no longer flagged as usage:
+  a file can opt out with the marker
+  `repo-time-machine: no-api-scan` (the tool's own `apis.py`
+  carries it; skipped files are listed in the report).
+- **Verified against real repos** — babyagi (8 OpenAI models, all
+  current, no shutdown announced), tiangolo/full-stack-fastapi-template
+  (7 compose services: postgres:18 dated 2030-11-14, traefik v3.7
+  unknown, 2 unpinned, 2 build-only), and the tool's own repo
+  (self-scan clean: 0 expired). Kitchen-sink demo in
+  `examples/v7-demo/`: 8 expired, first break the retired
+  `gpt-3.5-turbo-0301` (2024-09-13).
+- Tests: 103 → 117, all passing (fixtures only, no network in tests).
+
 ## 0.6.0 — 2026-12-07
 
 - **Real vulnerabilities via OSV.dev** — every dependency with an

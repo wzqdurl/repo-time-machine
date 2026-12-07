@@ -34,14 +34,18 @@ Two independent break dimensions, each with a documented formula
 Failure probability (a MODEL, labelled as one in the report):
   p_fail(t) = min(0.5, 0.001 + 0.02 * expired_runtimes(t)
                         + 0.01 * expired_actions(t)
+                        + 0.03 * expired_apis(t)
                         + 0.04 * critical_cves + 0.02 * high_cves
                         + 0.005 * medium_cves + 0.005 * unknown_cves)
   i.e. a small baseline plus a step up for every expired runtime or
   action — and a bigger step for every open CVE (real OSV data, not
-  a guess: a critical CVE weighs twice an expired runtime). CVE
-  counts are fixed at scan time (they do not expire, they stay open
-  until the dependency is upgraded). A seeded RNG jitters it +/-10%
-  per persona-year so the simulation is reproducible with --seed.
+  a guess: a critical CVE weighs twice an expired runtime). An
+  expired API model or framework weighs more than an expired
+  runtime (0.03): a retired model does not degrade, it stops
+  answering — every call to it fails. CVE counts are fixed at scan
+  time (they do not expire, they stay open until the dependency is
+  upgraded). A seeded RNG jitters it +/-10% per persona-year so the
+  simulation is reproducible with --seed.
 
 Cost model (also a model, with its rates in the report): migration
 hours by kind, a late multiplier that grows with years expired at
@@ -60,7 +64,7 @@ from datetime import date, timedelta
 
 from .report import display_name, risk_for
 
-__version__ = "0.6.0"
+__version__ = "0.7.0"
 
 HORIZONS = (1, 2, 3, 5)
 
@@ -71,6 +75,9 @@ MIGRATION_HOURS = {
     "action": 2,
     "runner": 2,
     "dependency": 8,
+    "api": 8,        # change the model/version, re-test the integration
+    "framework": 16,  # major framework upgrade, same weight as a runtime
+    "service": 4,    # bump the compose image tag, re-test the service
 }
 
 # User personas: name, share of traffic, what they do, what breaks
@@ -182,13 +189,17 @@ def _months(days):
 
 
 def _failure_probability(expired_runtimes, expired_actions,
-                         critical_cves=0, high_cves=0, medium_cves=0, unknown_cves=0):
-    """Model: baseline + a step per expired runtime / action, plus a
-    bigger step per open CVE (real OSV data: a critical CVE weighs
-    twice an expired runtime). Unrated CVEs (no severity published,
-    common for Go advisories) count as medium — the hole is real,
-    only its rating is missing. Capped."""
+                         critical_cves=0, high_cves=0, medium_cves=0, unknown_cves=0,
+                         expired_apis=0):
+    """Model: baseline + a step per expired runtime / action / API,
+    plus a bigger step per open CVE (real OSV data: a critical CVE
+    weighs twice an expired runtime). Unrated CVEs (no severity
+    published, common for Go advisories) count as medium — the hole
+    is real, only its rating is missing. An expired API model,
+    framework or service weighs 0.03: a retired model does not
+    degrade, it stops answering. Capped."""
     return min(0.5, 0.001 + 0.02 * expired_runtimes + 0.01 * expired_actions
+               + 0.03 * expired_apis
                + 0.04 * critical_cves + 0.02 * high_cves + 0.005 * medium_cves
                + 0.005 * unknown_cves)
 
@@ -282,12 +293,14 @@ def run_mega_audit(findings, as_of, params, target_label="", vuln_totals=None):
         already = [f for f in dated if f.eol <= as_of]
         expired_runtimes = sum(1 for f in expired if f.kind in ("runtime", "base-image"))
         expired_actions = sum(1 for f in expired if f.kind in ("action", "runner"))
+        expired_apis = sum(1 for f in expired if f.kind in ("api", "framework", "service"))
         unpatched_days = sum(max(0, (horizon_date - f.eol).days) for f in expired)
         p_fail = _failure_probability(expired_runtimes, expired_actions,
                                       vuln_totals.get("critical", 0),
                                       vuln_totals.get("high", 0),
                                       vuln_totals.get("medium", 0),
-                                      vuln_totals.get("unknown", 0))
+                                      vuln_totals.get("unknown", 0),
+                                      expired_apis)
         timeline.append({
             "year": year,
             "date": horizon_date.isoformat(),
@@ -469,11 +482,13 @@ def run_mega_audit(findings, as_of, params, target_label="", vuln_totals=None):
             expired = [f for f in dated if f.eol <= horizon_date]
             expired_runtimes = sum(1 for f in expired if f.kind in ("runtime", "base-image"))
             expired_actions = sum(1 for f in expired if f.kind in ("action", "runner"))
+            expired_apis = sum(1 for f in expired if f.kind in ("api", "framework", "service"))
             p_fail = _failure_probability(expired_runtimes, expired_actions,
                                           vuln_totals.get("critical", 0),
                                           vuln_totals.get("high", 0),
                                           vuln_totals.get("medium", 0),
-                                          vuln_totals.get("unknown", 0))
+                                          vuln_totals.get("unknown", 0),
+                                          expired_apis)
             jitter = 1.0 + rng.uniform(-0.1, 0.1)  # seeded: reproducible
             p_fail_j = min(0.5, p_fail * jitter)
             rps_y = params.rps * (1 + params.growth) ** year
@@ -567,7 +582,10 @@ def run_mega_audit(findings, as_of, params, target_label="", vuln_totals=None):
         "(--mega-data-cap-gb); CI sustains {params.ci_capacity} builds/day "
         f"from {params.builds_per_day} today, growing with users (--mega-ci-capacity).",
         "MODEL: failure probability per request = min(0.5, 0.001 + 0.02 per "
-        "expired runtime + 0.01 per expired action/runner). Not measured — "
+        "expired runtime + 0.01 per expired action/runner + 0.03 per "
+        "expired API model / framework / service). A retired model "
+        "weighs more than an expired runtime because it does not "
+        "degrade — it stops answering. Not measured — "
         "a model. Seeded RNG jitters it +/-10% per persona-year (seed "
         f"{params.seed}); same seed reproduces the same numbers.",
         "REAL DATA: open CVEs come from OSV.dev for dependencies with an "

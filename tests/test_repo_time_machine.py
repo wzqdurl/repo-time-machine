@@ -9,7 +9,10 @@ from pathlib import Path
 
 from repo_time_machine.detect import Finding, detect
 from repo_time_machine.eol import lookup, lookup_action
+from repo_time_machine.fix import plan_fixes
+from repo_time_machine.mega import MegaParams, run_mega_audit
 from repo_time_machine.report import render_html, render_markdown, risk_for, sort_for_migration
+from repo_time_machine.security import security_flags
 
 AS_OF = date(2026, 12, 5)
 
@@ -784,7 +787,7 @@ class TestJsonReport(unittest.TestCase):
         data = render_json("demo", findings, ["skipped item"], AS_OF,
                            summary_counts(findings, AS_OF))
         self.assertEqual(data["tool"], "repo-time-machine")
-        self.assertEqual(data["version"], "0.6.0")
+        self.assertEqual(data["version"], "0.7.0")
         self.assertEqual(data["summary"]["expired"], 1)
         self.assertEqual(data["summary"]["unknown"], 1)
         self.assertEqual(data["summary"]["total"], 2)
@@ -995,7 +998,7 @@ class TestMegaAudit(unittest.TestCase):
                     "costs", "migration_plan", "assumptions"):
             self.assertIn(key, audit)
         self.assertEqual(audit["audit"], "mega-audit")
-        self.assertEqual(audit["version"], "0.6.0")
+        self.assertEqual(audit["version"], "0.7.0")
         # Migration plan is ordered by first break.
         firsts = [s["first_break_date"] for s in audit["migration_plan"]]
         self.assertEqual(firsts, sorted(firsts))
@@ -1301,12 +1304,13 @@ class TestNewEolTables(unittest.TestCase):
             encoding="utf-8")
         findings, _ = detect(root)
         by_image = {f.name: f for f in findings if f.kind == "base-image"}
+        by_service = {f.name: f for f in findings if f.kind == "service"}
         by_runtime = {f.name: f for f in findings if f.kind == "runtime"}
         self.assertEqual(by_image["postgres:16"].eol, date(2028, 11, 9))
         self.assertEqual(by_image["eclipse-temurin:17-jre"].eol, date(2026, 9, 30))
         self.assertEqual(by_image["mcr.microsoft.com/dotnet/aspnet:8.0"].eol, date(2026, 11, 10))
-        self.assertEqual(by_image["redis:7.2-alpine"].eol, date(2029, 12, 1))
-        self.assertEqual(by_image["nginx:1.26-alpine"].eol, date(2025, 4, 23))
+        self.assertEqual(by_service["service db (redis:7.2-alpine)"].eol, date(2029, 12, 1))
+        self.assertEqual(by_service["service web (nginx:1.26-alpine)"].eol, date(2025, 4, 23))
         self.assertEqual(by_runtime["Java"].eol, date(2026, 9, 30))
 
 
@@ -1382,6 +1386,201 @@ class TestCliOsvOffline(unittest.TestCase):
         with redirect_stdout(buf):
             self.assertEqual(main([str(root), "--offline", "--as-of", "2026-12-07"]), 0)
         self.assertIn("OSV check skipped (--offline)", buf.getvalue())
+
+
+class TestApisV7(unittest.TestCase):
+    """v7: external APIs, services and frameworks."""
+
+    def _repo(self, files):
+        tmp = tempfile.TemporaryDirectory()
+        root = Path(tmp.name)
+        for rel, content in files.items():
+            path = root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content, encoding="utf-8")
+        self.addCleanup(tmp.cleanup)
+        return root
+
+    def _by_kind(self, findings, kind):
+        # Keyed by display name ("OpenAI model gpt-3.5-turbo-0301"):
+        # several api findings share a name and differ by version.
+        return {f"{f.name} {f.current}" if f.current not in f.name else f.name: f
+                for f in findings if f.kind == kind}
+
+    def test_openai_models_dated(self):
+        root = self._repo({"app.py": (
+            'from openai import OpenAI\n'
+            'client = OpenAI()\n'
+            'client.chat.completions.create(model="gpt-3.5-turbo-0301")\n'
+            'client.chat.completions.create(model="gpt-4o")\n'
+            'client.chat.completions.create(model="gpt-5-2025-08-07")\n')})
+        findings, _ = detect(root)
+        apis = self._by_kind(findings, "api")
+        self.assertEqual(apis["OpenAI model gpt-3.5-turbo-0301"].eol, date(2024, 9, 13))
+        self.assertEqual(apis["OpenAI model gpt-5-2025-08-07"].eol, date(2026, 12, 11))
+        current = apis["OpenAI model gpt-4o"]
+        self.assertIsNone(current.eol)
+        self.assertFalse(current.eol_known)
+
+    def test_anthropic_and_gemini_models(self):
+        root = self._repo({"chat.py": (
+            'import anthropic\n'
+            'client.messages.create(model="claude-2.0", max_tokens=10, messages=[])\n'
+            'client.messages.create(model="claude-instant-1.2", max_tokens=10, messages=[])\n'),
+            "gen.js": 'const m = "gemini-1.5-flash";\n'})
+        findings, _ = detect(root)
+        apis = self._by_kind(findings, "api")
+        self.assertEqual(apis["Anthropic model claude-2.0"].eol, date(2025, 7, 21))
+        self.assertEqual(apis["Anthropic model claude-instant-1.2"].eol, date(2024, 11, 6))
+        self.assertEqual(apis["Google Gemini model gemini-1.5-flash"].eol, date(2025, 9, 29))
+
+    def test_env_file_model(self):
+        root = self._repo({".env": "OPENAI_MODEL=gpt-3.5-turbo-0301\n"})
+        findings, _ = detect(root)
+        apis = [f for f in findings if f.kind == "api"]
+        self.assertEqual(len(apis), 1)
+        self.assertEqual(apis[0].eol, date(2024, 9, 13))
+
+    def test_version_headers(self):
+        root = self._repo({"pay.js": (
+            'fetch("https://api.stripe.com/v1/charges", {headers: '
+            '{"Stripe-Version": "2024-06-20"}});\n'
+            'fetch("https://api.github.com/repos/a/b", {headers: '
+            '{"X-GitHub-Api-Version": "2022-11-28"}});\n')})
+        findings, _ = detect(root)
+        apis = self._by_kind(findings, "api")
+        stripe = apis["Stripe API 2024-06-20"]
+        self.assertIsNone(stripe.eol)
+        self.assertFalse(stripe.eol_known)
+        self.assertIn("no removal date", stripe.note.lower())
+        github = apis["GitHub API 2022-11-28"]
+        self.assertEqual(github.eol, date(2028, 3, 10))
+        root2 = self._repo({"gh.py": 'H = {"X-GitHub-Api-Version": "2026-03-10"}\n'})
+        findings2, _ = detect(root2)
+        current = self._by_kind(findings2, "api")["GitHub API 2026-03-10"]
+        self.assertIsNone(current.eol)
+        self.assertTrue(current.eol_known)
+
+    def test_no_api_scan_marker_opts_out(self):
+        # A data file that lists model ids (like the tool's own tables)
+        # can opt out; the file is listed as skipped, not flagged.
+        root = self._repo({"models.py": (
+            "# repo-time-machine: no-api-scan\n"
+            'RETIRED = {"gpt-3.5-turbo-0301": "2024-09-13"}\n')})
+        findings, skipped = detect(root)
+        self.assertEqual([f for f in findings if f.kind == "api"], [])
+        self.assertTrue(any("opted out" in s for s in skipped))
+
+    def test_gpt_call_is_not_a_model(self):
+        # Regression: "gpt_call" is a function/tool name in real code
+        # (found in babyagi), not a model id. It must not be flagged.
+        root = self._repo({"tools.py": (
+            'def gpt_call(prompt):\n'
+            '    return client.chat.completions.create(model="gpt_call")\n'
+            'TOOL = "gpt_client"\n')})
+        findings, _ = detect(root)
+        self.assertEqual([f for f in findings if f.kind == "api"], [])
+
+    def test_tests_dir_not_scanned_for_apis(self):
+        root = self._repo({"tests/test_api.py": 'model="gpt-3.5-turbo-0301"\n',
+                           "app.py": 'x = 1\n'})
+        findings, _ = detect(root)
+        self.assertEqual([f for f in findings if f.kind == "api"], [])
+
+    def test_compose_services_by_name(self):
+        root = self._repo({"docker-compose.yml": (
+            "services:\n"
+            "  db:\n"
+            "    image: postgres:14\n"
+            "  cache:\n"
+            "    image: redis:latest\n"
+            "  web:\n"
+            "    build: .\n"
+            "  worker:\n"
+            "    image: ${WORKER_IMAGE}\n")})
+        findings, skipped = detect(root)
+        services = self._by_kind(findings, "service")
+        self.assertEqual(services["service db (postgres:14)"].eol, date(2026, 11, 12))
+        latest = services["service cache (redis:latest)"]
+        self.assertIsNone(latest.eol)
+        self.assertIn("unpinned", latest.note.lower())
+        built = services["service web (build)"]
+        self.assertIsNone(built.eol)
+        self.assertIn("builds from source", built.note)
+        self.assertNotIn("service worker", services)
+        self.assertTrue(any("variable" in s for s in skipped))
+
+    def test_compose_suffixed_filename(self):
+        root = self._repo({"docker-compose.local.yml": (
+            "services:\n  db:\n    image: mysql:8.0\n")})
+        findings, _ = detect(root)
+        services = self._by_kind(findings, "service")
+        self.assertEqual(services["service db (mysql:8.0)"].eol, date(2026, 4, 30))
+
+    def test_frameworks_django_laravel_rails_angular(self):
+        root = self._repo({
+            "requirements.txt": "Django==4.2.5\n",
+            "composer.json": '{"require": {"php": ">=8.1", "laravel/framework": "^11.0"}}',
+            "Gemfile": 'gem "rails", "~> 7.1.0"\n',
+            "package.json": '{"dependencies": {"@angular/core": "^17.3.0"}}',
+        })
+        findings, _ = detect(root)
+        frameworks = self._by_kind(findings, "framework")
+        self.assertEqual(frameworks["Django 4.2"].eol, date(2026, 4, 7))
+        self.assertEqual(frameworks["Laravel 11"].eol, date(2026, 3, 12))
+        self.assertEqual(frameworks["Rails 7.1"].eol, date(2025, 10, 1))
+        self.assertEqual(frameworks["Angular 17"].eol, date(2025, 5, 15))
+        runtimes = self._by_kind(findings, "runtime")
+        self.assertEqual(runtimes["PHP 8.1"].eol, date(2025, 12, 31))
+
+    def test_new_eol_tables(self):
+        cases = [
+            ("django", "4.2", date(2026, 4, 7)),
+            ("django", "5.2", date(2028, 4, 30)),
+            ("laravel", "11", date(2026, 3, 12)),
+            ("laravel", "13", date(2028, 3, 17)),
+            ("rails", "7.1", date(2025, 10, 1)),
+            ("rails", "8.1", date(2027, 10, 10)),
+            ("angular", "17", date(2025, 5, 15)),
+            ("angular", "22", date(2028, 6, 30)),
+            ("php", "8.1", date(2025, 12, 31)),
+            ("php", "8.5", date(2029, 12, 31)),
+        ]
+        for product, cycle, expected in cases:
+            eol, _note, known = lookup(product, cycle)
+            self.assertTrue(known, f"{product} {cycle}")
+            self.assertEqual(eol, expected, f"{product} {cycle}")
+
+    def test_mega_audit_includes_api_break(self):
+        root = self._repo({"app.py": 'model="gpt-3.5-turbo-0301"\n'})
+        findings, _ = detect(root)
+        audit = run_mega_audit(findings, date(2026, 12, 7), MegaParams(), "demo")
+        rows = [r for r in audit["break_table"] if r["kind"] == "api"]
+        self.assertEqual(len(rows), 1)
+        self.assertLess(rows[0]["time_break_days"], 0)
+        self.assertIsNone(rows[0]["load_break_users"])
+        self.assertEqual(audit["first_break"]["kind"], "api")
+        self.assertIn("gpt-3.5-turbo-0301", audit["first_break"]["item"])
+
+    def test_security_flags_api_and_unpinned(self):
+        root = self._repo({
+            "app.py": 'model="gpt-3.5-turbo-0301"\n',
+            "docker-compose.yml": "services:\n  cache:\n    image: redis:latest\n",
+        })
+        findings, _ = detect(root)
+        flags = security_flags(root, findings, date(2026, 12, 7))
+        by_title = {f["title"]: f for f in flags}
+        api_flag = [f for f in flags if "gpt-3.5-turbo-0301" in f["title"]]
+        self.assertEqual(len(api_flag), 1)
+        self.assertEqual(api_flag[0]["severity"], "critical")
+        unpinned = [f for f in flags if "unpinned image" in f["title"]]
+        self.assertEqual(len(unpinned), 1)
+        self.assertEqual(unpinned[0]["severity"], "medium")
+
+    def test_fix_never_touches_apis(self):
+        root = self._repo({"app.py": 'model="gpt-3.5-turbo-0301"\n'})
+        findings, _ = detect(root)
+        self.assertEqual(plan_fixes(root, findings, date(2026, 12, 7)), [])
 
 
 if __name__ == "__main__":

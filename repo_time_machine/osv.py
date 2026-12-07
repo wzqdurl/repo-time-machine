@@ -1,10 +1,10 @@
 """Real vulnerability data from OSV.dev (v6).
 
 The OSV API (https://api.osv.dev) is free, needs no key, and covers
-npm, PyPI, Go modules and RubyGems. For every dependency with an
-exact (pinned or locked) version, one batched query returns the real
-vulnerabilities affecting exactly that version: CVE/GHSA id, severity,
-and the version that fixes it.
+npm, PyPI, Go modules, RubyGems and Packagist (composer). For every
+dependency with an exact (pinned or locked) version, one batched
+query returns the real vulnerabilities affecting exactly that
+version: CVE/GHSA id, severity, and the version that fixes it.
 
 Rules, by design:
   * Only exact versions are queried. A range ("^4.17.1", ">=1.2")
@@ -38,7 +38,8 @@ MAX_BATCH = 100
 MAX_PACKAGES = 500
 
 # OSV ecosystem names.
-ECOSYSTEMS = {"npm": "npm", "pypi": "PyPI", "go": "Go", "ruby": "RubyGems"}
+ECOSYSTEMS = {"npm": "npm", "pypi": "PyPI", "go": "Go", "ruby": "RubyGems",
+              "packagist": "Packagist"}
 
 SEVERITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3, "unknown": 4}
 

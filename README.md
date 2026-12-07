@@ -7,7 +7,7 @@
 
 Point it at a repo and see **what breaks in the next 1–2 years** — which runtimes, dependencies, base images and GitHub Actions versions go end-of-life, with dates, risk levels, and a migration roadmap ordered by what breaks first.
 
-v2 **fixes** what it reports (`--fix`). v3 **proves the fix works** (`--future-test`: compile + the repo's own test suite, before and after), shows **where each expired item bites** (`--blast-radius`), flags **what it actually risks** (`--security`), and hands you a **ready-to-open PR bundle** (`--pr`). v4 adds **Ruby** detection, a **machine-readable `--json` report for CI**, and **tests that run on every push**. v5 adds the **mega audit** (`--mega-audit`): it takes the repo 1–5 years into the future as if it were in production, simulates users and load, and answers for every risk *"this breaks in X days"* and *"this breaks at Y users / Z rps"* — with the first break point of the whole system.
+v2 **fixes** what it reports (`--fix`). v3 **proves the fix works** (`--future-test`: compile + the repo's own test suite, before and after), shows **where each expired item bites** (`--blast-radius`), flags **what it actually risks** (`--security`), and hands you a **ready-to-open PR bundle** (`--pr`). v4 adds **Ruby** detection, a **machine-readable `--json` report for CI**, and **tests that run on every push**. v5 adds the **mega audit** (`--mega-audit`): it takes the repo 1–5 years into the future as if it were in production, simulates users and load, and answers for every risk *"this breaks in X days"* and *"this breaks at Y users / Z rps"* — with the first break point of the whole system. v6 adds **real vulnerabilities via OSV.dev** (CVEs, not guesses), **lockfile resolution** (exact installed versions), and **six more EOL ecosystems** (Java, .NET, PostgreSQL, MySQL, Redis, nginx). v7 adds **external APIs and services**: AI model strings and API version headers found in the code (OpenAI, Anthropic, Gemini, GitHub API, Stripe), **docker-compose services** crossed against the EOL tables, and **frameworks with a published lifecycle** (Django, Laravel, Rails, Angular, PHP).
 
 Real output — a sample repo with Node 18, Python 3.9, Ruby 3.1 and `actions/checkout@v3`, scanned 2026-12-07:
 
@@ -50,6 +50,9 @@ It also refuses to guess. If an EOL date is not in the embedded table and cannot
 | GitHub Actions | `.github/workflows/*.yml` — `uses:` pins and `runs-on:` labels |
 | Dependencies | `package.json`, `requirements.txt`, `pyproject.toml`, `go.mod`, `Gemfile` — listed with their pinned spec; individual packages have no EOL date tracked, so they are reported as unknown rather than invented. **Lockfiles** (`package-lock.json`, `Pipfile.lock`, `poetry.lock`, `Gemfile.lock`, `go.sum`) resolve the exact installed version, including transitive dependencies. |
 | Vulnerabilities | OSV.dev (`api.osv.dev`, no key): every dependency with an exact pinned or locked version is checked for real CVEs — CVE/GHSA id, severity (database label or CVSS v3 score), and the version that fixes it. Ranges are never treated as versions. `--offline` skips it. |
+| External APIs | Model strings and version headers in source code (py/js/ts/go/rb) and `.env`: OpenAI, Anthropic, Google Gemini models (dated from the vendors' published shutdown dates), GitHub API version headers (`2022-11-28` supported until 2028-03-10), Stripe `Stripe-Version` (detected, never dated — Stripe publishes no removal date). Test/example/fixture dirs are not scanned. A retired model is a critical `--security` finding: requests to it fail outright. |
+| Compose services | `docker-compose.yml` / `compose.yml` (including suffixed and override files): each service's image crossed against the EOL tables (postgres, redis, mysql, nginx, …). `latest` / unpinned images are flagged as an explicit risk; `build:`-only services are reported as built-from-source. |
+| Frameworks | Django, Laravel, Rails, Angular, PHP — detected from the dependencies the repo already declares, dated from endoflife.date (verified 2026-12-07). React has no EOL and is deliberately not dated. |
 
 ## Install
 
@@ -115,7 +118,10 @@ What it never touches: anything with no known EOL date, individual
 npm / PyPI / Go / Ruby packages, Go runtimes (1.26 vs 1.27 is ambiguous),
 Ruby runtimes (a major-version jump in a Gemfile can break an app, so
 Ruby is detected and dated but never auto-fixed), a `requires-python`
-range with an upper bound, `.git`, and any file outside the list above.
+range with an upper bound, **API calls and model strings** (only a human
+who understands the call should change them — they are reported, never
+rewritten), framework versions and compose service images, `.git`, and
+any file outside the list above.
 `--fix` refuses GitHub URLs — clone the repo first, fix the local copy,
 review the diff, then push it yourself. Nothing is ever pushed or PR'd
 by this tool.
@@ -408,6 +414,65 @@ zero expired items, the failure probability went from 0.001 to
 0.041 on CVE weight alone. The report's Assumptions section says
 exactly which numbers are real data and which are model.
 
+## v7 — external APIs, services and frameworks
+
+A runtime going EOL is slow damage. An API retiring is instant: the
+day `gpt-3.5-turbo-0301` shut down, every call to it started failing
+— no degradation, no grace period. v7 finds the outside world your
+code depends on and dates it the same way it dates runtimes.
+
+**APIs in the code.** Model strings and version headers in py/js/ts/go/rb
+source and `.env` files: OpenAI (`gpt-3.5-turbo-0301` → 2024-09-13,
+`gpt-4-0314` → 2026-03-26, `gpt-5-2025-08-07` → 2026-12-11),
+Anthropic (`claude-2.0` → 2025-07-21, `claude-instant-1.2` →
+2024-11-06), Google Gemini (`gemini-1.5-flash` → 2025-09-29),
+GitHub API (`2022-11-28` supported until 2028-03-10) and Stripe
+(detected, never dated — Stripe publishes no removal date). A model
+with no published shutdown date is reported as unknown, never
+guessed. Twilio and SendGrid are not included: no verified
+retirement dates were found for them. `--fix` never touches API
+calls or model strings.
+
+**Services in compose.** Each `docker-compose.yml` / `compose.yml`
+service is crossed against the EOL tables: `postgres:14` → 2026-11-12,
+`redis:latest` → unpinned (an explicit risk, not a date), a `build:`-only
+service → built-from-source. The same service in `compose.yml` +
+`compose.override.yml` is one finding.
+
+**Frameworks with a lifecycle.** Django, Laravel, Rails, Angular and
+PHP, from the dependencies the repo already declares, dated from
+endoflife.date (verified 2026-12-07, cited in `SOURCES.md`). React
+has no EOL and is deliberately not dated.
+
+Real output, on a kitchen-sink demo (`examples/v7-demo/`, retired
+OpenAI + Anthropic models, a Stripe and a GitHub header, Django 4.2,
+Angular 17, postgres:14, redis:latest, nginx:1.26, Node 18):
+
+```
+15 items: 8 expired, 0 high, 0 soon, 1 ok, 6 unknown EOL
+
+Migration order - fix what breaks first:
+  1. OpenAI model gpt-3.5-turbo-0301 - EOL 2024-09-13 (815 days ago) [expired] - app.py
+  2. service proxy (nginx:1.26-alpine) - EOL 2025-04-23 (593 days ago) [expired] - docker-compose.yml
+  3. Node.js 18 - EOL 2025-04-30 (586 days ago) [expired] - package.json, Dockerfile
+  4. Angular 17 - EOL 2025-05-15 (571 days ago) [expired] - package.json
+  5. Anthropic model claude-2.0 - EOL 2025-07-21 (504 days ago) [expired] - app.py
+  6. Django 4.2 - EOL 2026-04-07 (244 days ago) [expired] - requirements.txt
+  7. service db (postgres:14) - EOL 2026-11-12 (25 days ago) [expired] - docker-compose.yml
+  8. GitHub API 2022-11-28 - EOL 2028-03-10 (in 459 days) [green] - pay.js
+
+MEGA AUDIT — first break point:
+  OpenAI model gpt-3.5-turbo-0301 breaks FIRST — time — on 2024-09-13 (-815 days, ~-26.8 months), at 10,000 users / 50.0 rps
+
+Cost on time: 84h ($4,200.0) — waiting +5y costs 1209.1h ($60,455.0, 14.39x)
+```
+
+Verified on real repos: babyagi (8 OpenAI models, all current — no
+shutdown announced), tiangolo/full-stack-fastapi-template (7 compose
+services: postgres:18 dated 2030-11-14, traefik v3.7 unknown, 2
+unpinned, 2 build-only), and the tool's own repo (self-scan clean:
+0 expired). Full reports in `examples/v7-demo/`.
+
 ## Risk levels
 
 | Risk | Meaning |
@@ -424,7 +489,7 @@ See [`examples/`](examples/) for a Markdown and an HTML report generated from re
 
 ## How the EOL table is maintained
 
-- The embedded table in `repo_time_machine/eol.py` covers Node.js, Python, Go, Ruby and Ubuntu LTS releases, plus dated GitHub Actions / runner retirements and the verified current majors (checkout/setup-node/setup-python/setup-go → v7, cache → v6, upload-artifact → v7 — see [`SOURCES.md`](SOURCES.md) for the release dates).
+- The embedded table in `repo_time_machine/eol.py` covers Node.js, Python, Go, Ruby and Ubuntu LTS releases, plus dated GitHub Actions / runner retirements and the verified current majors (checkout/setup-node/setup-python/setup-go → v7, cache → v6, upload-artifact → v7 — see [`SOURCES.md`](SOURCES.md) for the release dates). v7 adds Django, Laravel, Rails, Angular and PHP to the same table, plus the AI model and API-version tables in `repo_time_machine/apis.py`.
 - Every date was verified against endoflife.date or the vendor's lifecycle page (Node/Python/Go/Ubuntu on 2026-12-05, Ruby on 2026-12-07). Sources are listed in [`SOURCES.md`](SOURCES.md).
 - At runtime the tool *tries* a live fetch from `https://endoflife.date/api` (5s timeout). If the network fails, it silently falls back to the embedded table. `--offline` skips the fetch entirely.
 - To update the table: re-run the fetch, check the dates against the vendor page, and update `eol.py` + `SOURCES.md` in the same commit. Never add a date without a source.
@@ -434,6 +499,9 @@ See [`examples/`](examples/) for a Markdown and an HTML report generated from re
 - Individual npm / PyPI / Go module / Ruby gem versions have no EOL dates in this tool — they are listed, not dated, and never auto-fixed. What v6 adds is the real vulnerability check (OSV.dev) for exact versions, so an unknown-EOL package can still be judged by its open CVEs.
 - OSV checks at most 500 exact-version packages per run; beyond that the rest are reported as capped, not checked. Ranges are never checked — only pinned or locked versions. Go advisories often publish no severity, so those CVEs count as unrated (weighted as medium in the mega audit, and labelled unknown in reports). OSV needs the network; `--offline` skips it.
 - Java, .NET, PostgreSQL, MySQL, Redis and nginx are detected but never auto-fixed by `--fix` (same rule as Go/Ruby: the upgrade target is reported, not applied).
+- API calls, model strings, framework versions and compose service images are never auto-fixed by `--fix` — only reported. A retired model is a critical `--security` finding; migrating it needs a human who understands what the call does.
+- Twilio and SendGrid are not detected: no verified retirement dates were found for their API versions. `composer.lock` is not parsed — PHP versions come from `composer.json` only.
+- A model string is only a finding when it looks like a model (a table entry, a rolling alias, or a `prefix-digit` id). A file that lists model ids as data can opt out of API scanning with the marker `repo-time-machine: no-api-scan` (skipped files are listed in the report).
 - Go runtimes are never auto-fixed: the target (1.26 vs 1.27) is ambiguous, so `--fix` leaves them alone.
 - Ruby runtimes are never auto-fixed: a major-version jump in a Gemfile can break an app, so `--fix` leaves them alone and reports the target instead.
 - `--fix` only fixes dated items that already broke or break within 365 days. A `requires-python` range with an upper bound is left alone.

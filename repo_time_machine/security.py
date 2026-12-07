@@ -112,6 +112,48 @@ def security_flags(root, findings, as_of):
                 "supported image (ubuntu-24.04).",
                 finding.source,
                 "GitHub runner retirement notices (SOURCES.md).")
+        elif finding.kind == "api":
+            add("critical",
+                f"{finding.name} {finding.current} is retired",
+                f"Shut down {finding.eol.isoformat()} ({-days} days ago). "
+                "A retired model or API version does not degrade — "
+                "requests to it fail outright. Migrate to the replacement "
+                "named in the report before the next deploy.",
+                finding.source,
+                "Vendor deprecations pages (SOURCES.md).")
+        elif finding.kind == "framework":
+            add("high",
+                f"{finding.name} {finding.current} is past end of life",
+                f"Support ended {finding.eol.isoformat()} ({-days} days ago). "
+                "After end of life the vendor stops shipping security fixes "
+                "for this framework version — known vulnerabilities in it "
+                "are not patched.",
+                finding.source,
+                "endoflife.date and the vendor lifecycle pages (SOURCES.md).")
+        elif finding.kind == "service":
+            add("high",
+                f"{finding.name} is past end of life",
+                f"Support ended {finding.eol.isoformat()} ({-days} days ago). "
+                "The service runs on an unsupported image version — it "
+                "stops receiving security fixes. Bump the image tag in "
+                "the compose file.",
+                finding.source,
+                "endoflife.date and the vendor lifecycle pages (SOURCES.md).")
+
+    # Unpinned compose images: image:latest moves under you.
+    for finding in findings:
+        if finding.kind != "service":
+            continue
+        if "unpinned" not in finding.note.lower():
+            continue
+        add("medium",
+            f"{finding.name} uses an unpinned image",
+            "The service runs whatever :latest resolves to today. A "
+            "rebuild can silently change the version — including to one "
+            "with a different lifecycle — and there is no EOL date to "
+            "plan against. Pin the image to a version.",
+            finding.source,
+            "Compose file (SOURCES.md).")
 
     # Real vulnerabilities from OSV.dev (v6): a dependency with an
     # exact version and open CVEs is a known hole today, not a future

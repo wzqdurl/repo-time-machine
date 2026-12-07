@@ -19,6 +19,7 @@ from .eol import fix_target_for_action, lookup, lookup_action
 @dataclass
 class Finding:
     kind: str          # runtime | base-image | action | runner | dependency
+                       # | api | framework | service (v7)
     name: str          # e.g. "Node.js", "actions/checkout"
     current: str       # version / tag as found, e.g. "20", "v3", "node:18-alpine"
     source: str        # relative file path where it was found
@@ -487,12 +488,26 @@ def detect_dockerfile(root, findings, skipped):
                 ))
 
 
-def _classify_image(image, source, findings, skipped):
-    """Classify one Docker image reference (Dockerfile FROM or a
-    compose `image:` line) into a finding, reusing the Dockerfile
-    logic. Returns True when the image was recognised."""
+def _service_finding(service, image, source, extra=""):
+    """One finding for a docker-compose service.
+
+    The image is dated through the same per-base lookups the
+    Dockerfile uses. `latest` (or no tag at all) is an explicit
+    risk — the image moves under you — not a version to date.
+    """
     base, _, tag = image.partition(":")
     tag = tag or "latest"
+    if tag == "latest":
+        return Finding(
+            "service", f"service {service} ({image})", "latest", source,
+            None, False,
+            f"Service {service!r} uses {image}:latest — unpinned. The "
+            "image moves under you; a rebuild can silently change the "
+            "version, and there is no EOL date to plan against.",
+            "Pin the image to a version (e.g. postgres:17) so its "
+            "lifecycle is visible.",
+            extra or f"service {service}",
+        )
     finding = None
     if base in ("node",):
         finding = _node_finding(tag.split("-")[0], source, f"image {image}")
@@ -517,38 +532,114 @@ def _classify_image(image, source, findings, skipped):
     elif base.startswith("mcr.microsoft.com/dotnet/"):
         finding = _dotnet_finding(tag.split("-")[0], source, f"image {image}")
     if finding is None:
-        return False
-    finding.kind = "base-image"
-    finding.name = image
-    findings.append(finding)
-    return True
+        return Finding(
+            "service", f"service {service} ({image})", tag, source,
+            None, False,
+            "No EOL date is tracked for this image - verify the image's own lifecycle.",
+            "Check the image's official page for its support window.",
+            extra or f"service {service}",
+        )
+    finding.kind = "service"
+    finding.name = f"service {service} ({image})"
+    # Keep the lookup version as `current` (e.g. "14", not
+    # "14-alpine") so the migration grouping merges this service
+    # with the same image pinned in a Dockerfile.
+    finding.extra = extra or f"service {service}"
+    return finding
+
+
+def _compose_files(root):
+    """Compose files at the repo root, including suffixed ones
+    (docker-compose.local.yml, compose.prod.yaml, ...)."""
+    seen = []
+    for pattern in ("docker-compose*.yml", "docker-compose*.yaml",
+                    "compose*.yml", "compose*.yaml"):
+        for path in sorted(root.glob(pattern)):
+            if path.name not in seen:
+                seen.append(path.name)
+    return [root / name for name in seen]
 
 
 def detect_compose(root, findings, skipped):
-    """docker-compose.yml / compose.yaml: `image:` lines are real
-    pins of postgres/mysql/redis/nginx/node/python — check them too."""
-    for name in ("docker-compose.yml", "docker-compose.yaml",
-                 "compose.yml", "compose.yaml"):
-        path = root / name
+    """docker-compose.yml / compose.yaml: every service, by name.
+
+    The same service defined identically in several compose files
+    (compose.yml + compose.override.yml) is ONE finding, with the
+    extra files listed — not one finding per file.
+    """
+    seen_services: dict[tuple, object] = {}
+    for path in _compose_files(root):
         text = _read_text(path)
         if text is None:
             continue
-        for line in text.splitlines():
-            match = re.match(r"\s*image:\s*['\"]?([^\s'\"#]+)['\"]?", line)
-            if not match:
+        name = path.name
+        in_services = False
+        service = None
+        service_image = None
+        service_build = False
+
+        def flush():
+            if service is None:
+                return
+            if service_image is not None:
+                if service_image.startswith("$"):
+                    skipped.append(f"{name}: service {service} image "
+                                   f"{service_image} (variable, cannot resolve)")
+                    return
+                finding = _service_finding(service, service_image, name)
+                key = (service, service_image)
+            elif service_build:
+                finding = Finding(
+                    "service", f"service {service}", "(build)",
+                    name, None, False,
+                    f"Service {service!r} builds from source — no versioned "
+                    "image to date. The Dockerfile it builds from is "
+                    "checked separately.",
+                    "If the build pins a base image, that image's lifecycle "
+                    "is what matters.",
+                    f"service {service}",
+                )
+                key = (service, "(build)")
+            else:
+                return
+            existing = seen_services.get(key)
+            if existing is not None:
+                if name not in existing.extra:
+                    existing.extra += f", also in {name}"
+                return
+            seen_services[key] = finding
+            findings.append(finding)
+
+        for raw in text.splitlines():
+            line = raw.split("#", 1)[0].rstrip()
+            if not line.strip():
                 continue
-            image = match.group(1)
-            if image.startswith("$"):
-                skipped.append(f"{name}: image {image} (variable, cannot resolve)")
+            indent = len(line) - len(line.lstrip())
+            stripped = line.strip()
+            if indent == 0:
+                flush()
+                service = None
+                service_image = None
+                service_build = False
+                in_services = stripped.startswith("services:")
                 continue
-            if not _classify_image(image, name, findings, skipped):
-                findings.append(Finding(
-                    "base-image", image, image.partition(":")[2] or "latest", name,
-                    None, False,
-                    "No EOL date is tracked for this image - verify the image's own lifecycle.",
-                    "Check the image's official page for its support window.",
-                    f"image: {image}",
-                ))
+            if not in_services:
+                continue
+            if indent == 2 and stripped.endswith(":"):
+                flush()
+                service = stripped[:-1].strip().strip("'\"")
+                service_image = None
+                service_build = False
+                continue
+            if service is None:
+                continue
+            match = re.match(r"image:\s*['\"]?([^\s'\"]+)['\"]?", stripped)
+            if match:
+                service_image = match.group(1)
+                continue
+            if re.match(r"build:\s*\S", stripped) or stripped == "build:":
+                service_build = True
+        flush()
 
 
 def detect_java_version(root, findings, skipped):
@@ -810,6 +901,12 @@ def detect(root):
     detect_java_version(root, findings, skipped)
     detect_pom_xml(root, findings, skipped)
     detect_workflows(root, findings, skipped)
+    # v7: external APIs, services and frameworks. The import is lazy
+    # (inside the function) because apis.py imports Finding from
+    # this module — a top-level import would be circular.
+    from .apis import detect_apis, detect_composer, detect_frameworks
+    detect_composer(root, findings, skipped)
+    detect_apis(root, findings, skipped)
     # Lockfiles last: they resolve the exact installed versions of
     # the dependencies the manifests only range-pin.
     detect_package_lock(root, findings, skipped)
@@ -817,6 +914,9 @@ def detect(root):
     detect_poetry_lock(root, findings, skipped)
     detect_gemfile_lock(root, findings, skipped)
     detect_go_sum(root, findings, skipped)
+    # Frameworks after the lockfiles, so the cycle comes from the
+    # exact installed version when one is known.
+    detect_frameworks(root, findings, skipped)
     # Deduplicate identical (kind, name, current, source) findings,
     # keeping the first - e.g. .nvmrc and package.json both saying Node 20.
     seen = set()
