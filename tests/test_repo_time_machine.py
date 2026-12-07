@@ -242,7 +242,7 @@ class TestFix(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         return root
 
-    def _menuya_like(self):
+    def _demo_like(self):
         workflow = ("jobs:\n  watch:\n    runs-on: ubuntu-latest\n"
                     "    steps:\n      - uses: actions/checkout@v4\n")
         return self._repo({
@@ -273,7 +273,7 @@ class TestFix(unittest.TestCase):
 
     def test_dry_run_writes_nothing(self):
         from repo_time_machine.fix import render_diff
-        root = self._menuya_like()
+        root = self._demo_like()
         edits, _findings = self._plan(root)
         self.assertEqual(len(edits), 2)
         diff = render_diff(edits)
@@ -285,7 +285,7 @@ class TestFix(unittest.TestCase):
 
     def test_fix_upgrades_checkout_v4_to_v7(self):
         from repo_time_machine.fix import apply_edits
-        root = self._menuya_like()
+        root = self._demo_like()
         edits, _findings = self._plan(root)
         self.assertEqual(apply_edits(root, edits), 2)
         for name in ("vigilante.yml", "vigilante-muse.yml"):
@@ -295,7 +295,7 @@ class TestFix(unittest.TestCase):
 
     def test_fix_is_idempotent(self):
         from repo_time_machine.fix import apply_edits
-        root = self._menuya_like()
+        root = self._demo_like()
         edits, _findings = self._plan(root)
         apply_edits(root, edits)
         edits2, _findings2 = self._plan(root)
@@ -343,7 +343,7 @@ class TestFix(unittest.TestCase):
         # Go has no unambiguous target (1.26 vs 1.27): untouched.
         self.assertIn("go 1.23", (root / "go.mod").read_text())
         # Individual packages are never fixed.
-        root2 = self._menuya_like()
+        root2 = self._demo_like()
         edits2, _findings2 = self._plan(root2)
         apply_edits(root2, edits2)
         self.assertIn("discord.py==2.7.1", (root2 / "requirements.txt").read_text())
@@ -353,7 +353,7 @@ class TestFix(unittest.TestCase):
     def test_rescan_after_fix_shows_fewer_expired(self):
         from repo_time_machine.fix import apply_edits
         from repo_time_machine.report import summary_counts
-        root = self._menuya_like()
+        root = self._demo_like()
         edits, before = self._plan(root)
         self.assertEqual(summary_counts(before, AS_OF)["expired"], 2)
         apply_edits(root, edits)
@@ -363,9 +363,9 @@ class TestFix(unittest.TestCase):
     def test_fix_refuses_github_url(self):
         from repo_time_machine.cli import main
         with self.assertRaises(SystemExit):
-            main(["https://github.com/wzqdurl/menuya-hq-bot", "--fix", "--offline"])
+            main(["https://github.com/demo-repo", "--fix", "--offline"])
         with self.assertRaises(SystemExit):
-            main(["wzqdurl/menuya-hq-bot", "--dry-run", "--offline"])
+            main(["demo-repo", "--dry-run", "--offline"])
 
 
 class TestFutureTest(unittest.TestCase):
@@ -602,7 +602,7 @@ class TestPR(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         return root
 
-    def _menuya_like(self):
+    def _demo_like(self):
         workflow = ("jobs:\n  watch:\n    runs-on: ubuntu-latest\n"
                     "    steps:\n      - uses: actions/checkout@v4\n")
         return self._repo({
@@ -632,7 +632,7 @@ class TestPR(unittest.TestCase):
 
     def test_pr_bundle_writes_pr_md_and_patch(self):
         from repo_time_machine.pr import build_pr_bundle
-        root = self._menuya_like()
+        root = self._demo_like()
         data = self._bundle_inputs(root)
         out = Path(tempfile.mkdtemp())
         self.addCleanup(lambda: __import__("shutil").rmtree(out, ignore_errors=True))
@@ -651,7 +651,7 @@ class TestPR(unittest.TestCase):
 
     def test_pr_changed_files_have_no_b_prefix(self):
         from repo_time_machine.pr import build_pr_bundle
-        root = self._menuya_like()
+        root = self._demo_like()
         data = self._bundle_inputs(root)
         out = Path(tempfile.mkdtemp())
         self.addCleanup(lambda: __import__("shutil").rmtree(out, ignore_errors=True))
@@ -665,7 +665,7 @@ class TestPR(unittest.TestCase):
 
     def test_patch_file_is_the_exact_diff(self):
         from repo_time_machine.pr import build_pr_bundle
-        root = self._menuya_like()
+        root = self._demo_like()
         data = self._bundle_inputs(root)
         out = Path(tempfile.mkdtemp())
         self.addCleanup(lambda: __import__("shutil").rmtree(out, ignore_errors=True))
@@ -680,7 +680,7 @@ class TestPR(unittest.TestCase):
         import io
         from contextlib import redirect_stdout
         from repo_time_machine.cli import main
-        root = self._menuya_like()
+        root = self._demo_like()
         prdir = Path(tempfile.mkdtemp())
         self.addCleanup(lambda: __import__("shutil").rmtree(prdir, ignore_errors=True))
         buf = io.StringIO()

@@ -113,8 +113,8 @@ range with an upper bound, `.git`, and any file outside the list above.
 review the diff, then push it yourself. Nothing is ever pushed or PR'd
 by this tool.
 
-Real result, on `wzqdurl/menuya-hq-bot`
-(see [`examples/fix-menuya-hq-bot/`](examples/fix-menuya-hq-bot/) and
+Real result, on `demo-repo`
+(see [`examples/fix-demo-repo/`](examples/fix-demo-repo/) and
 its `NOTES.md` — read the notes, they matter):
 
 ```
@@ -223,10 +223,10 @@ The two compile failures are pre-existing broken files in the
 sample (`broken.py`, `bad.js`) — reported before and after, not
 hidden, and not caused by the fix.
 
-**menuya-hq-bot:** the v3 demo on the real repo was first blocked by an
+**demo-repo:** the v3 demo on the real repo was first blocked by an
 execution-risk check on the fresh clone, so it was not faked at that
 time. With the owner's explicit go-ahead, it was then run for real
-on that clone (`examples/v3-menuya-hq-bot/`, no git commands inside
+on that clone (`examples/v3-demo-repo/`, no git commands inside
 the clone, no repo code executed, only text edits + `py_compile`):
 checkout v4 → v7 in both vigilante workflows, **expired 2 → 0**,
 blast radius 2 files / 2 references, security HIGH (removed Node

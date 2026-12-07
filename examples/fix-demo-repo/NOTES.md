@@ -1,9 +1,9 @@
-# Demo notes — fix on menuya-hq-bot (read this before trusting the files)
+# Demo notes — fix on demo-repo (read this before trusting the files)
 
 ## What is in this folder
 
 - `before.md` — scan of the REAL clone (`/tmp/rtm-fix-demo`, shallow
-  clone of `https://github.com/wzqdurl/menuya-hq-bot`), run 2026-12-05
+  clone of `https://github.com/demo-repo`), run 2026-12-05
   with `--offline --as-of 2026-12-05`. 10 items: 2 expired, 8 unknown.
 - `before-replica.md` — scan of the replica described below.
   `diff before.md before-replica.md` shows exactly ONE differing

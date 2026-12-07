@@ -65,11 +65,11 @@ Future-test (after fix):
   py: 3/3 compiled before -> 3/3 compiled after
   js: 0/0 compiled before -> 0/0 compiled after
 
-Future-test log: examples/v3-menuya-hq-bot/future-test.log
+Future-test log: examples/v3-demo-repo/future-test.log
 
-Markdown report (after fix): examples/v3-menuya-hq-bot/after.md
-HTML report (after fix): examples/v3-menuya-hq-bot/after.html
+Markdown report (after fix): examples/v3-demo-repo/after.md
+HTML report (after fix): examples/v3-demo-repo/after.html
 
-PR bundle: examples/v3-menuya-hq-bot/PR.md
-Patch: examples/v3-menuya-hq-bot/changes.patch
+PR bundle: examples/v3-demo-repo/PR.md
+Patch: examples/v3-demo-repo/changes.patch
 Nothing was pushed. Review the bundle, then open the PR yourself.

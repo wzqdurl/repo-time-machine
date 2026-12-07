@@ -1,8 +1,8 @@
-# Demo notes — v3 on menuya-hq-bot: COMPLETED on the real clone
+# Demo notes — v3 on demo-repo: COMPLETED on the real clone
 
 ## What is in this folder
 
-- `before.md` — the real before-scan of `wzqdurl/menuya-hq-bot`:
+- `before.md` — the real before-scan of `demo-repo`:
   **10 items: 2 expired, 0 high, 0 soon, 0 ok, 8 unknown** —
   `actions/checkout@v4` in `vigilante.yml` and `vigilante-muse.yml`
   (EOL 2026-09-23).

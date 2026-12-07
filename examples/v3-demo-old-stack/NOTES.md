@@ -67,5 +67,5 @@ python3 -m repo_time_machine /tmp/rtm-v3-sample --offline --as-of 2026-12-05 \
 ## What this demo does NOT prove
 
 - It does not prove the fix works on a real repo — the sample was
-  built for the demo. The menuya-hq-bot demo is in
-  `examples/v3-menuya-hq-bot/`; read its `NOTES.md`.
+  built for the demo. The demo-repo demo is in
+  `examples/v3-demo-repo/`; read its `NOTES.md`.
