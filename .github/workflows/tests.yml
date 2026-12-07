@@ -1,0 +1,26 @@
+# CI: run the test suite on every push and pull request, on the
+# Python versions the tool supports. Stdlib only, so there is
+# nothing to install. The last step dogfoods the tool on itself.
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Run the test suite
+        run: python3 -m unittest discover -s tests -v
+      - name: Dogfood - scan this repo
+        run: python3 -m repo_time_machine . --offline --json /tmp/self-scan.json
+      - name: Dogfood - the repo itself must have no expired items
+        run: python3 -c "import json,sys; d=json.load(open('/tmp/self-scan.json')); print(d['summary']); sys.exit(1 if d['summary']['expired'] else 0)"

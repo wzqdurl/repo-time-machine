@@ -16,10 +16,10 @@ from pathlib import Path
 
 from .detect import detect
 from .report import (display_name, migration_groups, render_html,
-                     render_markdown, risk_for, sort_for_migration,
-                     summary_counts)
+                     render_json, render_markdown, risk_for,
+                     sort_for_migration, summary_counts)
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 
 
 def parse_as_of(text):
@@ -83,6 +83,9 @@ def build_parser():
     parser.add_argument("target", help="local repo path, GitHub URL, or owner/repo")
     parser.add_argument("--html", metavar="FILE", help="write a single-file HTML report")
     parser.add_argument("--md", metavar="FILE", help="write a Markdown report")
+    parser.add_argument("--json", metavar="FILE",
+                        help="write a machine-readable JSON report (for CI: "
+                             "fail the build when summary.expired > 0)")
     parser.add_argument("--as-of", type=parse_as_of, default=date.today(),
                         help="reference date YYYY-MM-DD (default: today)")
     parser.add_argument("--offline", action="store_true",
@@ -286,6 +289,13 @@ def main(argv=None):
                 render_html(label, report_findings, skipped, as_of, report_counts),
                 encoding="utf-8")
             print(f"HTML report ({'after fix' if applied else 'before fix' if dry_run else 'report'}): {args.html}")
+        if args.json:
+            import json as _json
+            Path(args.json).write_text(
+                _json.dumps(render_json(label, report_findings, skipped, as_of, report_counts),
+                            indent=2, ensure_ascii=False) + "\n",
+                encoding="utf-8")
+            print(f"JSON report ({'after fix' if applied else 'before fix' if dry_run else 'report'}): {args.json}")
 
         # --pr bundle: from the applied diff, or the planned diff.
         # Blast radius / security were measured before the fix above.

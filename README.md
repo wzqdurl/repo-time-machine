@@ -1,21 +1,27 @@
 # repo-time-machine
 
+[![tests](https://github.com/wzqdurl/repo-time-machine/actions/workflows/tests.yml/badge.svg)](https://github.com/wzqdurl/repo-time-machine/actions/workflows/tests.yml)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/downloads/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![No dependencies](https://img.shields.io/badge/dependencies-0-brightgreen.svg)](pyproject.toml)
+
 Point it at a repo and see **what breaks in the next 1–2 years** — which runtimes, dependencies, base images and GitHub Actions versions go end-of-life, with dates, risk levels, and a migration roadmap ordered by what breaks first.
 
-v2 also **fixes** what it reports (`--fix`). v3 **proves the fix works** (`--future-test`: compile + the repo's own test suite, before and after), shows **where each expired item bites** (`--blast-radius`), flags **what it actually risks** (`--security`), and hands you a **ready-to-open PR bundle** (`--pr`).
+v2 **fixes** what it reports (`--fix`). v3 **proves the fix works** (`--future-test`: compile + the repo's own test suite, before and after), shows **where each expired item bites** (`--blast-radius`), flags **what it actually risks** (`--security`), and hands you a **ready-to-open PR bundle** (`--pr`). v4 adds **Ruby** detection, a **machine-readable `--json` report for CI**, and **tests that run on every push**.
+
+Real output — a sample repo with Node 18, Python 3.9, Ruby 3.1 and `actions/checkout@v3`, scanned 2026-12-07:
 
 ```
-$ python3 -m repo_time_machine /path/to/your/repo --html report.html --md report.md
+$ python3 -m repo_time_machine ./demo-old-stack --offline --as-of 2026-12-07
 
-repo-time-machine 0.2.0 - /path/to/your/repo (as of 2026-12-05)
-12 items: 3 expired, 2 high, 1 soon, 4 ok, 2 unknown EOL
+repo-time-machine 0.4.0 - ./demo-old-stack (as of 2026-12-07)
+6 items: 5 expired, 0 high, 0 soon, 0 ok, 1 unknown EOL
 
 Migration order - fix what breaks first:
-  1. Node.js 18 - EOL 2025-04-30 (219 days ago) [expired]
-  2. Python 3.9 - EOL 2025-10-31 (35 days ago) [expired]
-  3. actions/checkout v3 - EOL 2024-11-12 (388 days ago) [expired]
-  4. Node.js 20 - EOL 2026-04-30 (in 146 days) [red]
-  ...
+  1. actions/checkout v3 - EOL 2024-11-12 (755 days ago) [expired] - .github/workflows/ci.yml
+  2. Ruby 3.1.0 - EOL 2025-03-26 (621 days ago) [expired] - .ruby-version
+  3. Node.js 18 - EOL 2025-04-30 (586 days ago) [expired] - package.json, .nvmrc
+  4. Python 3.9 - EOL 2025-10-31 (402 days ago) [expired] - .python-version
 ```
 
 ## Why this is not Dependabot
@@ -33,15 +39,24 @@ It also refuses to guess. If an EOL date is not in the embedded table and cannot
 | Node.js | `package.json` engines, `.nvmrc`, `.node-version`, `Dockerfile` `FROM node:*` |
 | Python | `pyproject.toml` requires-python, `.python-version`, `Dockerfile` `FROM python:*` |
 | Go | `go.mod`, `Dockerfile` `FROM golang:*` |
-| Base images | `Dockerfile` `FROM` lines (node, python, golang, ubuntu; anything else is reported as unknown) |
+| Ruby | `.ruby-version`, `Gemfile` `ruby "..."`, `Dockerfile` `FROM ruby:*` |
+| Base images | `Dockerfile` `FROM` lines (node, python, golang, ruby, ubuntu; anything else is reported as unknown) |
 | GitHub Actions | `.github/workflows/*.yml` — `uses:` pins and `runs-on:` labels |
-| Dependencies | `package.json`, `requirements.txt`, `pyproject.toml`, `go.mod` — listed with their pinned spec; individual packages have no EOL date tracked, so they are reported as unknown rather than invented |
+| Dependencies | `package.json`, `requirements.txt`, `pyproject.toml`, `go.mod`, `Gemfile` — listed with their pinned spec; individual packages have no EOL date tracked, so they are reported as unknown rather than invented |
 
 ## Install
 
 No dependencies. Python 3.11+ (uses `tomllib` from the standard library).
 
 ```bash
+# Run it without installing anything (needs uv)
+uvx --from git+https://github.com/wzqdurl/repo-time-machine repo-time-machine ./my-project
+
+# Or install it isolated
+pipx install git+https://github.com/wzqdurl/repo-time-machine.git
+repo-time-machine ./my-project
+
+# Or clone it and run from source
 git clone https://github.com/wzqdurl/repo-time-machine.git
 cd repo-time-machine
 python3 -m repo_time_machine --help
@@ -90,11 +105,13 @@ break within 365 days, and only where the target is unambiguous):
 | `runs-on: ubuntu-22.04` | `ubuntu-24.04` |
 
 What it never touches: anything with no known EOL date, individual
-npm / PyPI / Go packages, Go runtimes (1.26 vs 1.27 is ambiguous),
-a `requires-python` range with an upper bound, `.git`, and any file
-outside the list above. `--fix` refuses GitHub URLs — clone the
-repo first, fix the local copy, review the diff, then push it
-yourself. Nothing is ever pushed or PR'd by this tool.
+npm / PyPI / Go / Ruby packages, Go runtimes (1.26 vs 1.27 is ambiguous),
+Ruby runtimes (a major-version jump in a Gemfile can break an app, so
+Ruby is detected and dated but never auto-fixed), a `requires-python`
+range with an upper bound, `.git`, and any file outside the list above.
+`--fix` refuses GitHub URLs — clone the repo first, fix the local copy,
+review the diff, then push it yourself. Nothing is ever pushed or PR'd
+by this tool.
 
 Real result, on `wzqdurl/menuya-hq-bot`
 (see [`examples/fix-menuya-hq-bot/`](examples/fix-menuya-hq-bot/) and
@@ -218,6 +235,47 @@ test suite: none found in that repo (stated plainly, not faked),
 and a complete `PR.md` + `changes.patch` bundle. Nothing was pushed
 to the real repo — the fix lives only in the local copy.
 
+## v4 — Ruby, JSON for CI, and tests on every push
+
+### Ruby detection
+
+Ruby is the fifth ecosystem: `.ruby-version`, the `ruby "..."` line
+in a `Gemfile`, and `FROM ruby:*` in a Dockerfile. Dates come from
+endoflife.date (verified 2026-12-07, cited in `SOURCES.md`):
+Ruby 3.1 ended 2025-03-26, 3.2 ends 2026-03-31, 3.3 ends 2027-03-31,
+3.4 ends 2028-03-31, 4.0 ends 2029-03-31. Gems in a `Gemfile` are
+listed like npm / PyPI / Go modules — never dated, never guessed.
+Ruby is detected and dated but **never auto-fixed**: a Ruby major
+jump in a Gemfile can break an app, so `--fix` leaves it alone
+and the report tells you the target (Ruby 3.4) instead.
+
+### `--json` — machine-readable reports for CI
+
+```bash
+repo-time-machine ./my-project --json report.json
+```
+
+Every finding carries its EOL date (ISO, or `null`), `days_left`
+(negative = expired, `null` = unknown) and risk level, plus a
+`summary` block and the `migration_order`. Gate a build on it:
+
+```bash
+repo-time-machine ./my-project --offline --json report.json
+python3 -c "import json,sys; d=json.load(open('report.json')); sys.exit(1 if d['summary']['expired'] else 0)"
+```
+
+`--json` respects `--fix`: when a fix is applied, the JSON report
+describes the after-fix state, like `--md` and `--html` do.
+
+### CI
+
+`.github/workflows/tests.yml` runs the full suite on Python 3.11,
+3.12 and 3.13 on every push and pull request — and dogfoods the
+tool on its own repo, failing the build if the repo itself has any
+expired item. The workflow pins only `actions/checkout@v7` and
+`actions/setup-python@v7` (the verified current majors), so the
+tool's own CI passes its own scan.
+
 ## Risk levels
 
 | Risk | Meaning |
@@ -234,21 +292,22 @@ See [`examples/`](examples/) for a Markdown and an HTML report generated from re
 
 ## How the EOL table is maintained
 
-- The embedded table in `repo_time_machine/eol.py` covers Node.js, Python, Go and Ubuntu LTS releases, plus dated GitHub Actions / runner retirements and the verified current majors (checkout/setup-node/setup-python/setup-go → v7, cache → v6, upload-artifact → v7 — see [`SOURCES.md`](SOURCES.md) for the release dates).
-- Every date was verified against endoflife.date or the vendor's lifecycle page on 2026-12-05. Sources are listed in [`SOURCES.md`](SOURCES.md).
+- The embedded table in `repo_time_machine/eol.py` covers Node.js, Python, Go, Ruby and Ubuntu LTS releases, plus dated GitHub Actions / runner retirements and the verified current majors (checkout/setup-node/setup-python/setup-go → v7, cache → v6, upload-artifact → v7 — see [`SOURCES.md`](SOURCES.md) for the release dates).
+- Every date was verified against endoflife.date or the vendor's lifecycle page (Node/Python/Go/Ubuntu on 2026-12-05, Ruby on 2026-12-07). Sources are listed in [`SOURCES.md`](SOURCES.md).
 - At runtime the tool *tries* a live fetch from `https://endoflife.date/api` (5s timeout). If the network fails, it silently falls back to the embedded table. `--offline` skips the fetch entirely.
 - To update the table: re-run the fetch, check the dates against the vendor page, and update `eol.py` + `SOURCES.md` in the same commit. Never add a date without a source.
 
 ## Known limitations
 
-- Individual npm / PyPI / Go module versions have no EOL dates in this tool — they are listed, not dated, and never auto-fixed.
+- Individual npm / PyPI / Go module / Ruby gem versions have no EOL dates in this tool — they are listed, not dated, and never auto-fixed.
 - Go runtimes are never auto-fixed: the target (1.26 vs 1.27) is ambiguous, so `--fix` leaves them alone.
+- Ruby runtimes are never auto-fixed: a major-version jump in a Gemfile can break an app, so `--fix` leaves them alone and reports the target instead.
 - `--fix` only fixes dated items that already broke or break within 365 days. A `requires-python` range with an upper bound is left alone.
 - Current-major actions (e.g. `actions/checkout@v7`) have no fixed EOL date, so after a fix they move into the "unknown" bucket — that bucket means "no date known", not "bad". The number that proves the fix is the expired count (2 → 0 in the demo), not the unknown count.
 - Go only supports the two latest releases, so supported Go versions have no fixed EOL date; the tool says so instead of inventing one.
 - EOL dates can change (vendors extend support). Re-run before you plan a migration.
 - `--future-test` compiles Python files and syntax-checks JS files only — it never executes repo code — but running a repo's own test suite does execute that repo's test files. That is the point of a future-test, and it only ever runs in a disposable local copy, with a timeout, and only when test files exist and the runner is already installed. If no suite exists, or the runner is missing, it says so instead of faking a pass. `unittest` discovery only collects `TestCase` classes; pytest-style plain functions need pytest installed.
-- `--blast-radius` measures references in config/workflow files only (package.json, requirements, pyproject, go.mod, Dockerfiles, version files, `.github/workflows`). A bare version number in source code is not counted — that number would be noise.
+- `--blast-radius` measures references in config/workflow files only (package.json, requirements, pyproject, go.mod, Gemfile, Dockerfiles, version files, `.github/workflows`). A bare version number in source code is not counted — that number would be noise.
 - `--pr` writes files only. It never pushes, never calls the GitHub API, and never opens a PR by itself.
 
 ## Contributing
@@ -258,6 +317,10 @@ Issues and PRs welcome. If you add a runtime or a date, cite the source in `SOUR
 ```bash
 python3 -m unittest discover -s tests -v
 ```
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 

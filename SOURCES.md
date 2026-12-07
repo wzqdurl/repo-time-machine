@@ -49,6 +49,21 @@ the source wins — open an issue or a PR.
     next Go release). Marked "unknown — verify" in the sense of
     "no fixed date", with the Go support policy noted.
 
+
+## Ruby
+
+- Source: https://endoflife.date/api/ruby.json (fetched 2026-12-07)
+- Cross-check: https://www.ruby-lang.org/en/downloads/branches/ (Ruby is
+  supported for 3 years + 3 months after release)
+- Dates used:
+  - Ruby 2.7 — EOL 2023-03-31
+  - Ruby 3.0 — EOL 2024-04-23
+  - Ruby 3.1 — EOL 2025-03-26
+  - Ruby 3.2 — EOL 2026-03-31
+  - Ruby 3.3 — EOL 2027-03-31
+  - Ruby 3.4 — EOL 2028-03-31
+  - Ruby 4.0 — EOL 2029-03-31
+
 ## Ubuntu (base images and runners)
 
 - Source: https://endoflife.date/api/ubuntu.json (fetched 2026-12-05)
@@ -119,6 +134,6 @@ sources it cites for them:
 
 ## Live refresh
 
-At runtime the tool tries `https://endoflife.date/api/{nodejs,python,go,ubuntu}.json`
+At runtime the tool tries `https://endoflife.date/api/{nodejs,python,go,ubuntu,ruby}.json`
 with a 5-second timeout. Any failure falls back silently to this
 embedded table. `--offline` skips the fetch.

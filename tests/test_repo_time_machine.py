@@ -695,5 +695,172 @@ class TestPR(unittest.TestCase):
         self.assertIn("NOT applied yet", (prdir / "PR.md").read_text())
 
 
+class TestRuby(unittest.TestCase):
+    """v4: Ruby is the fifth ecosystem. Dates verified against
+    endoflife.date/api/ruby.json (fetched 2026-12-07)."""
+
+    def _repo(self, files):
+        tmp = tempfile.TemporaryDirectory()
+        root = Path(tmp.name)
+        for rel, content in files.items():
+            path = root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content, encoding="utf-8")
+        self.addCleanup(tmp.cleanup)
+        return root
+
+    def test_ruby_31_eol(self):
+        eol, _note, known = lookup("ruby", "3.1")
+        self.assertTrue(known)
+        self.assertEqual(eol, date(2025, 3, 26))
+
+    def test_ruby_32_eol(self):
+        eol, _note, known = lookup("ruby", "3.2")
+        self.assertEqual(eol, date(2026, 3, 31))
+
+    def test_ruby_34_is_supported_to_2028(self):
+        eol, _note, known = lookup("ruby", "3.4")
+        self.assertTrue(known)
+        self.assertEqual(eol, date(2028, 3, 31))
+
+    def test_unknown_ruby_is_not_invented(self):
+        eol, _note, known = lookup("ruby", "9.9")
+        self.assertFalse(known)
+        self.assertIsNone(eol)
+
+    def test_ruby_version_file_is_detected(self):
+        root = self._repo({".ruby-version": "3.1.0\n"})
+        findings, _skipped = detect(root)
+        ruby = [f for f in findings if f.name == "Ruby"]
+        self.assertEqual(len(ruby), 1)
+        self.assertEqual(ruby[0].current, "3.1.0")
+        self.assertEqual(ruby[0].eol, date(2025, 3, 26))
+        self.assertEqual(risk_for(ruby[0], AS_OF), "expired")
+
+    def test_gemfile_ruby_line_and_gems(self):
+        root = self._repo({"Gemfile": 'source "https://rubygems.org"\n\nruby "3.2.0"\n\ngem "rails", "~> 7.1"\n'})
+        findings, _skipped = detect(root)
+        ruby = [f for f in findings if f.name == "Ruby"]
+        self.assertEqual(len(ruby), 1)
+        self.assertEqual(ruby[0].eol, date(2026, 3, 31))
+        rails = [f for f in findings if f.kind == "dependency" and f.name == "rails"]
+        self.assertEqual(len(rails), 1)
+        self.assertFalse(rails[0].eol_known)  # gems are listed, never dated
+
+    def test_dockerfile_from_ruby(self):
+        root = self._repo({"Dockerfile": "FROM ruby:3.1-slim\n"})
+        findings, _skipped = detect(root)
+        ruby = [f for f in findings if f.kind == "base-image"]
+        self.assertEqual(len(ruby), 1)
+        self.assertEqual(ruby[0].name, "ruby:3.1-slim")
+        self.assertEqual(ruby[0].eol, date(2025, 3, 26))
+
+    def test_ruby_34_is_green(self):
+        root = self._repo({".ruby-version": "3.4.1\n"})
+        findings, _skipped = detect(root)
+        ruby = [f for f in findings if f.name == "Ruby"]
+        self.assertEqual(risk_for(ruby[0], AS_OF), "green")
+
+
+class TestJsonReport(unittest.TestCase):
+    """v4: --json gives CI a machine-readable report."""
+
+    def _repo(self, files):
+        tmp = tempfile.TemporaryDirectory()
+        root = Path(tmp.name)
+        for rel, content in files.items():
+            path = root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content, encoding="utf-8")
+        self.addCleanup(tmp.cleanup)
+        return root
+
+    def test_render_json_structure(self):
+        from repo_time_machine.report import render_json, summary_counts
+        findings = [
+            _finding("Node.js", "18", date(2025, 4, 30)),
+            _finding("Mystery", "1", None, known=False),
+        ]
+        data = render_json("demo", findings, ["skipped item"], AS_OF,
+                           summary_counts(findings, AS_OF))
+        self.assertEqual(data["tool"], "repo-time-machine")
+        self.assertEqual(data["version"], "0.4.0")
+        self.assertEqual(data["summary"]["expired"], 1)
+        self.assertEqual(data["summary"]["unknown"], 1)
+        self.assertEqual(data["summary"]["total"], 2)
+        self.assertEqual(data["migration_order"], ["Node.js 18"])
+        self.assertEqual(data["skipped"], ["skipped item"])
+        node = data["findings"][0]
+        self.assertEqual(node["name"], "Node.js 18")
+        self.assertEqual(node["eol"], "2025-04-30")
+        self.assertEqual(node["days_left"], -584)  # 2025-04-30 to 2026-12-05
+        self.assertEqual(node["risk"], "expired")
+        unknown = data["findings"][1]
+        self.assertIsNone(unknown["eol"])
+        self.assertIsNone(unknown["days_left"])
+        self.assertEqual(unknown["risk"], "unknown")
+
+    def test_cli_json_flag_writes_valid_json(self):
+        import io
+        import json
+        from contextlib import redirect_stdout
+        from repo_time_machine.cli import main
+        root = self._repo({
+            "package.json": '{"engines": {"node": ">=18"}, "dependencies": {}}',
+            ".ruby-version": "3.1.0\n",
+        })
+        out = Path(tempfile.mkdtemp()) / "report.json"
+        self.addCleanup(lambda: __import__("shutil").rmtree(out.parent, ignore_errors=True))
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            self.assertEqual(main([str(root), "--offline", "--as-of", "2026-12-05",
+                                   "--json", str(out)]), 0)
+        data = json.loads(out.read_text(encoding="utf-8"))
+        self.assertEqual(data["summary"]["expired"], 2)  # Node 18 + Ruby 3.1
+        names = [f["name"] for f in data["findings"]]
+        self.assertIn("Node.js 18", names)
+        self.assertIn("Ruby 3.1.0", names)
+        self.assertNotIn("durlingmedrano534@gmail.com", out.read_text())
+
+    def test_cli_json_is_after_fix_when_fix_applied(self):
+        import io
+        import json
+        from contextlib import redirect_stdout
+        from repo_time_machine.cli import main
+        root = self._repo({
+            ".github/workflows/ci.yml": ("jobs:\n  test:\n    runs-on: ubuntu-latest\n"
+                                         "    steps:\n      - uses: actions/checkout@v3\n"),
+        })
+        out = Path(tempfile.mkdtemp()) / "report.json"
+        self.addCleanup(lambda: __import__("shutil").rmtree(out.parent, ignore_errors=True))
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            self.assertEqual(main([str(root), "--offline", "--as-of", "2026-12-05",
+                                   "--fix", "--json", str(out)]), 0)
+        data = json.loads(out.read_text(encoding="utf-8"))
+        self.assertEqual(data["summary"]["expired"], 0)
+
+
+class TestCIWorkflow(unittest.TestCase):
+    """v4: the repo tests itself on every push."""
+
+    def test_workflow_exists_and_runs_the_suite(self):
+        import re
+        repo_root = Path(__file__).resolve().parent.parent
+        workflow = repo_root / ".github" / "workflows" / "tests.yml"
+        self.assertTrue(workflow.exists(), "missing .github/workflows/tests.yml")
+        text = workflow.read_text(encoding="utf-8")
+        self.assertIn("python3 -m unittest discover -s tests", text)
+        self.assertIn("actions/checkout@v7", text)
+        self.assertIn("actions/setup-python@v7", text)
+        self.assertIn("3.11", text)
+        self.assertIn("3.13", text)
+        # The workflow itself must not pin anything this tool flags
+        # as expired: no v3/v4 actions, no ubuntu-22.04 runner.
+        self.assertNotRegex(text, r"actions/checkout@v[34]\b")
+        self.assertNotIn("ubuntu-22.04", text)
+
+
+
 if __name__ == "__main__":
     unittest.main()

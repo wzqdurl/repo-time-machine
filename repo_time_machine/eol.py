@@ -62,6 +62,18 @@ GO_EOL = {
     "1.27": (None, "Go 1.27 is still supported. Go supports only the two latest releases; its EOL is the next Go release, date not fixed - verify at go.dev."),
 }
 
+RUBY_EOL = {
+    # endoflife.date/api/ruby.json, fetched 2026-12-07.
+    # Ruby releases are supported for 3 years + 3 months after release.
+    "2.7": ("2023-03-31", "Ruby 2.7 ended 2023-03-31."),
+    "3.0": ("2024-04-23", "Ruby 3.0 ended 2024-04-23."),
+    "3.1": ("2025-03-26", "Ruby 3.1 ended 2025-03-26."),
+    "3.2": ("2026-03-31", "Ruby 3.2 ends 2026-03-31."),
+    "3.3": ("2027-03-31", "Ruby 3.3 ends 2027-03-31."),
+    "3.4": ("2028-03-31", "Ruby 3.4 ends 2028-03-31."),
+    "4.0": ("2029-03-31", "Ruby 4.0 ends 2029-03-31."),
+}
+
 UBUNTU_EOL = {
     # endoflife.date/api/ubuntu.json, fetched 2026-12-05.
     # Dates are end of standard support (not Ubuntu Pro ESM).
@@ -160,6 +172,7 @@ TABLES = {
     "python": PYTHON_EOL,
     "go": GO_EOL,
     "ubuntu": UBUNTU_EOL,
+    "ruby": RUBY_EOL,
 }
 
 
@@ -221,13 +234,13 @@ def live_fetch(product, timeout=5):
         return None
 
 
-def refresh_from_live(products=("nodejs", "python", "go", "ubuntu"), timeout=5):
+def refresh_from_live(products=("nodejs", "python", "go", "ubuntu", "ruby"), timeout=5):
     """Fetch live tables and merge them over the embedded ones.
 
     Returns a dict {product: {cycle: (date, note, known)}}. On any
     failure for a product, the embedded table for that product is used.
     """
-    mapping = {"nodejs": "node", "python": "python", "go": "go", "ubuntu": "ubuntu"}
+    mapping = {"nodejs": "node", "python": "python", "go": "go", "ubuntu": "ubuntu", "ruby": "ruby"}
     merged = {}
     for api_name in products:
         product = mapping[api_name]

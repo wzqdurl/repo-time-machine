@@ -84,6 +84,20 @@ def _go_finding(current, source, extra=""):
     return Finding("runtime", "Go", str(current), source, eol, known, note, action, extra)
 
 
+def _ruby_finding(current, source, extra=""):
+    minor = _python_minor(current)
+    if minor is None:
+        return None
+    eol, note, known = lookup("ruby", minor)
+    if eol is not None:
+        action = f"Upgrade to Ruby 3.4 (EOL 2028-03-31) or newer before {eol}."
+    elif known:
+        action = "Still supported; check the next Ruby release schedule."
+    else:
+        action = "Check the Ruby release schedule at ruby-lang.org and endoflife.date/ruby."
+    return Finding("runtime", "Ruby", str(current), source, eol, known, note, action, extra)
+
+
 def _ubuntu_finding(current, source, extra=""):
     eol, note, known = lookup("ubuntu", str(current))
     if eol is not None:
@@ -226,6 +240,45 @@ def detect_pyproject(root, findings, skipped):
         ))
 
 
+def detect_ruby_version(root, findings, skipped):
+    path = root / ".ruby-version"
+    text = _read_text(path)
+    if text is None:
+        return
+    version = text.strip().splitlines()[0].strip() if text.strip() else ""
+    if version:
+        finding = _ruby_finding(version, ".ruby-version")
+        if finding:
+            findings.append(finding)
+
+
+def detect_gemfile(root, findings, skipped):
+    path = root / "Gemfile"
+    text = _read_text(path)
+    if text is None:
+        return
+    for line in text.splitlines():
+        stripped = line.strip()
+        # ruby "3.2.0" / ruby '3.2.0' (optionally with a patchlevel)
+        match = re.match(r"""ruby\s+["'](\d+\.\d+(?:\.\d+)?)["']""", stripped)
+        if match:
+            finding = _ruby_finding(match.group(1), "Gemfile", f"ruby {match.group(1)!r}")
+            if finding:
+                findings.append(finding)
+            continue
+        # gem 'name', 'version' - listed, never dated (same rule as
+        # npm / PyPI / Go modules: no EOL is tracked per gem).
+        match = re.match(r"""gem\s+["']([A-Za-z0-9_.\-]+)["']\s*(?:,\s*["']([^"']*)["'])?""", stripped)
+        if match:
+            findings.append(Finding(
+                "dependency", match.group(1), match.group(2) or "(unpinned)",
+                "Gemfile", None, False,
+                "No EOL date is tracked for individual Ruby gems - check the gem's own releases.",
+                "Check the gem's changelog / releases for deprecations before your next major upgrade.",
+                "bundler",
+            ))
+
+
 def detect_go_mod(root, findings, skipped):
     path = root / "go.mod"
     text = _read_text(path)
@@ -283,6 +336,9 @@ def detect_dockerfile(root, findings, skipped):
             elif base in ("golang", "go"):
                 version = tag.split("-")[0]
                 finding = _go_finding(version, name, f"FROM {image}")
+            elif base in ("ruby",):
+                version = tag.split("-")[0]
+                finding = _ruby_finding(version, name, f"FROM {image}")
             elif base in ("ubuntu",):
                 finding = _ubuntu_finding(tag, name, f"FROM {image}")
             if finding is not None:
@@ -381,6 +437,8 @@ def detect(root):
     detect_requirements(root, findings, skipped)
     detect_pyproject(root, findings, skipped)
     detect_go_mod(root, findings, skipped)
+    detect_ruby_version(root, findings, skipped)
+    detect_gemfile(root, findings, skipped)
     detect_dockerfile(root, findings, skipped)
     detect_workflows(root, findings, skipped)
     # Deduplicate identical (kind, name, current, source) findings,
